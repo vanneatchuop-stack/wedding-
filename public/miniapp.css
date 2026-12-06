@@ -1,0 +1,42 @@
+/* Telegram Mini App (miniapp.html): the reply form and the couple's summary, on top of invite.css. */
+.rsvp-form { display: grid; gap: 16px; margin-top: 14px; text-align: start; }
+.rsvp-form fieldset { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.rsvp-form fieldset.attending { gap: 16px; }
+.rsvp-form .center { text-align: center; }
+.meals { display: grid; gap: 16px; }
+.meals:empty { display: none; }
+.label { display: block; margin: 0 0 6px; padding: 0; font-weight: 600; color: var(--maroon); }
+.choice {
+  display: flex; align-items: center; gap: 10px; min-height: 50px; padding: 8px 14px;
+  border-radius: 14px; border: 1px solid var(--line); background: #fffaf0; cursor: pointer;
+}
+.choice:has(input:checked) { border-color: var(--gold); background: var(--gold-pale); box-shadow: inset 0 0 0 1px var(--gold); }
+.choice input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--maroon); }
+.input {
+  display: block; width: 100%; min-height: 46px; padding: 8px 14px; border-radius: 12px;
+  border: 1px solid rgba(184, 137, 59, 0.6); background: #fffefb; color: var(--ink);
+  font: inherit; line-height: 1.7;
+}
+textarea.input { resize: vertical; }
+.code-input { text-align: center; font-size: 18px; letter-spacing: 0.12em; text-transform: uppercase; }
+.hint { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+.form-error { margin: 0 0 8px; padding: 8px 12px; border-radius: 12px; background: #fbeaea; color: #8a1c1c; font-size: 14px; text-align: start; }
+.saved { margin: 0 0 8px; font-weight: 600; color: #2e6b3a; }
+.btn-block { width: 100%; }
+.btn:disabled { opacity: 0.65; cursor: progress; }
+
+/* The couple's summary (shown only to Telegram accounts linked with /admin). */
+.host-card {
+  margin: 0 0 16px; padding: 18px 16px; border-radius: 20px; text-align: center;
+  background: var(--paper); border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(74, 18, 32, 0.1);
+}
+.host-card h2 { margin: 0 0 10px; font-size: 16px; line-height: 2; color: var(--maroon); }
+.host-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.host-stats div { padding: 8px 4px; border-radius: 14px; background: var(--gold-pale); border: 1px solid var(--line); }
+.host-stats dt { font-size: 12.5px; color: var(--muted); }
+.host-stats dd { margin: 0; font-size: 19px; font-weight: 700; line-height: 1.6; color: var(--maroon); }
+.host-stats small { display: block; font-size: 12px; font-weight: 400; color: var(--muted); }
+.host-sub { margin: 14px 0 4px; font-size: 14px; font-weight: 600; color: var(--muted); }
+.host-recent { list-style: none; margin: 0; padding: 0; text-align: start; font-size: 14px; }
+.host-recent li { display: flex; justify-content: space-between; gap: 10px; padding: 6px 2px; border-bottom: 1px dashed var(--line); }
+.host-recent li:last-child { border-bottom: 0; }

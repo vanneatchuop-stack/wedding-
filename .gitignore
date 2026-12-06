@@ -5,6 +5,7 @@ data/
 
 # Cloudflare / npm local files
 .wrangler/
+dist/
 node_modules/
 *.log
 .DS_Store

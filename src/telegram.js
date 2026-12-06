@@ -1,4 +1,5 @@
 import { sleep } from './util.js';
+import { verifyWebAppData } from './webapp.js';
 
 export class TelegramError extends Error {
   constructor(method, code, description) {
@@ -13,12 +14,19 @@ export class TelegramError extends Error {
 /** Minimal Telegram Bot API client. The token is kept private and never appears in errors or logs. */
 export class TelegramApi {
   #base;
+  #token;
 
   constructor(token) {
     if (!/^\d+:[\w-]{30,}$/.test(token)) {
       throw new Error('BOT_TOKEN does not look like a Telegram bot token (expected 123456789:ABC…).');
     }
+    this.#token = token;
     this.#base = `https://api.telegram.org/bot${token}/`;
+  }
+
+  /** Who opened the Mini App: Telegram's signed init data, checked with the token (see webapp.js). */
+  checkWebAppData(initData) {
+    return verifyWebAppData(initData, this.#token);
   }
 
   async call(method, params = {}, { timeout = 15_000 } = {}) {

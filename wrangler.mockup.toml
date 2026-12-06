@@ -1,0 +1,8 @@
+# The clickable mockup (sample data only) as its own small static site, separate from the
+# real wedding site: no bot, no database, no secrets. Deploy with:  npm run deploy:mockup
+# (that command first copies the mockup and the files it uses into dist/mockup).
+name = "wedding-mockup"
+compatibility_date = "2025-09-01"
+
+[assets]
+directory = "./dist/mockup"

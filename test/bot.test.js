@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { Store } from '../src/store.js';
 import { createBot } from '../src/bot.js';
 import { createGuest } from '../src/model.js';
-import { BUTTONS, MENU } from '../src/texts.js';
+import { APP, BUTTONS, MENU, MENU_APP } from '../src/texts.js';
+import { verifyWebAppData } from '../src/webapp.js';
+import { TOKEN, signInitData } from './helpers.js';
 
 const silent = { log() {}, warn() {}, error() {} };
 
@@ -20,6 +22,7 @@ function setup(settings = {}) {
       calls.push(entry);
       return entry.result;
     },
+    checkWebAppData: (initData) => verifyWebAppData(initData, TOKEN),
   };
   const bot = createBot({ api, store, logger: silent });
   const kim = { id: 111, first_name: 'Kim', username: 'kim' };
@@ -303,4 +306,121 @@ test('guest names are escaped in Telegram HTML', async () => {
   await tap(BUTTONS.no);
   await tap(BUTTONS.skip);
   assert.match(lastText(), /&lt;b&gt;Evil&lt;\/b&gt; &amp; Co/);
+});
+
+// ---------- Telegram Mini App ----------
+
+test('Mini App sign-in accepts only recent data signed with this bot token', () => {
+  const user = { id: 111, first_name: 'Kim' };
+  const good = signInitData({ user, start_param: 'ABCD2345' });
+  assert.deepEqual(verifyWebAppData(good, TOKEN), { user, startParam: 'ABCD2345' });
+  assert.equal(verifyWebAppData(good, '999:another-bot-token-another-bot-token'), null, 'another bot');
+  assert.equal(verifyWebAppData(good.replace('Kim', 'Kom'), TOKEN), null, 'changed after signing');
+  const old = signInitData({ user, auth_date: Math.floor(Date.now() / 1000) - 2 * 86400 });
+  assert.equal(verifyWebAppData(old, TOKEN), null, 'too old');
+  assert.equal(verifyWebAppData('', TOKEN), null);
+  assert.equal(verifyWebAppData('user=%7B%7D&hash=zz', TOKEN), null);
+  assert.equal(verifyWebAppData(signInitData({ user: { first_name: 'No id' } }), TOKEN), null);
+});
+
+test('the Mini App links an invitation and saves a reply like the chat does', async () => {
+  const { store, bot, kim, sent } = setup({ askMeal: true });
+  const invited = createGuest(store.data, { name: 'លោក គីម សុខា', maxPartySize: 3 });
+  store.data.admins.push({ chatId: 999, name: 'Couple', username: '', linkedAt: '' });
+
+  const auth = bot.webApp.verify(signInitData({ user: kim, start_param: invited.inviteCode }));
+  const view = bot.webApp.open(auth.user, auth.startParam);
+  assert.equal(invited.telegramId, kim.id);
+  assert.equal(view.guest.name, 'លោក គីម សុខា');
+  assert.equal(view.app.askName, false, 'the couple wrote the name');
+  assert.equal(view.app.maxParty, 3);
+  assert.deepEqual(view.app.mealOptions, ['សាច់មាន់', 'សាច់គោ', 'ត្រី', 'បួស']);
+  assert.equal(view.app.summary, null, 'guests do not see the summary');
+  assert.equal(bot.webApp.verify(signInitData({ user: kim }, '42:not-this-bot-not-this-bot-not-this-bot')), null);
+
+  assert.equal((await bot.webApp.rsvp(kim, { status: 'maybe' })).error, APP.needStatus);
+  assert.equal((await bot.webApp.rsvp(kim, { status: 'attending', partySize: 2, meals: ['សាច់មាន់'] })).error, APP.needMeals);
+  assert.equal((await bot.webApp.rsvp(kim, { status: 'attending', meals: ['ត្រី'], phone: 'abc' })).error, APP.badPhone);
+  assert.equal(invited.status, 'pending', 'refused replies change nothing');
+
+  const after = await bot.webApp.rsvp(kim, {
+    status: 'attending',
+    side: 'ខាងកូនកំលោះ',
+    partySize: '២', // Khmer numerals are fine
+    companions: 'លីណា',
+    meals: ['សាច់មាន់', 'ត្រី', 'បួស'],
+    phone: '០១២ ៣៤៥ ៦៧៨',
+    message: 'សូមអបអរសាទរ!',
+  });
+  assert.equal(after.app.reply.status, 'attending');
+  assert.equal(invited.status, 'attending');
+  assert.equal(invited.partySize, 2);
+  assert.deepEqual(invited.companions, ['លីណា']);
+  assert.deepEqual(invited.meals, ['សាច់មាន់', 'ត្រី']);
+  assert.equal(invited.side, 'ខាងកូនកំលោះ');
+  assert.equal(invited.phone, '012 345 678');
+  assert.equal(invited.message, 'សូមអបអរសាទរ!');
+  assert.match(store.data.activity[0].text, /លោក គីម សុខា បានឆ្លើយតប៖ មកចូលរួម \(2 នាក់\)/);
+  assert.match(sent(kim.id).at(-1).params.text, /សូមអរគុណ/, 'confirmed in the chat');
+  assert.match(sent(999).at(-1).params.text, /ការឆ្លើយតបថ្មី/, 'the couple is told');
+
+  const host = bot.webApp.open({ id: 999, first_name: 'Couple' });
+  assert.equal(host.app.summary.attendingPeople, 2);
+  assert.deepEqual(host.app.summary.recent, [{ name: 'លោក គីម សុខា', status: 'attending', partySize: 2 }]);
+
+  const changed = await bot.webApp.rsvp(kim, { status: 'declined', message: '' });
+  assert.equal(changed.app.reply.status, 'declined');
+  assert.equal(invited.partySize, 0);
+  assert.match(store.data.activity[0].text, /បានកែប្រែការឆ្លើយតប៖ មិនអាចមក/);
+});
+
+test('a new guest replies in the Mini App with their own name', async () => {
+  const { store, bot } = setup();
+  const user = { id: 333, first_name: 'Dara', last_name: 'Sok' };
+  const view = bot.webApp.open(user);
+  assert.equal(view.app.askName, true);
+  assert.equal(view.app.reply.name, 'Dara Sok', 'prefilled from Telegram');
+  assert.equal((await bot.webApp.rsvp(user, { name: ' ', status: 'declined' })).error, APP.needName);
+  await bot.webApp.rsvp(user, { name: 'សុខ ដារា', status: 'declined' });
+  const [guest] = store.data.guests;
+  assert.equal(guest.name, 'សុខ ដារា');
+  assert.equal(guest.telegramId, 333);
+  assert.equal(guest.source, 'bot');
+});
+
+test('an invite-only Mini App asks for the invitation code first', async () => {
+  const { store, bot, kim } = setup({ inviteOnly: true });
+  const invited = createGuest(store.data, { name: 'ចាន់ ធីតា' });
+  let view = bot.webApp.open(kim);
+  assert.equal(view.app.needsCode, true);
+  assert.equal(view.guest, null);
+  assert.equal((await bot.webApp.rsvp(kim, { status: 'declined' })).error, APP.needCode);
+  assert.equal(bot.webApp.open(kim, 'ZZZZ9999').app.notice, APP.badCode);
+  view = bot.webApp.open(kim, invited.inviteCode.toLowerCase());
+  assert.equal(view.app.needsCode, false);
+  assert.equal(view.guest.name, 'ចាន់ ធីតា');
+  assert.equal(bot.webApp.open({ id: 222, first_name: 'Other' }, invited.inviteCode).app.notice, APP.inviteUsed);
+  await bot.webApp.rsvp(kim, { status: 'declined' });
+  assert.equal(invited.status, 'declined');
+});
+
+test('replies close in the Mini App too', async () => {
+  const { bot, kim } = setup({ rsvpDeadline: '2000-01-01' });
+  assert.equal(bot.webApp.open(kim).rsvpOpen, false);
+  assert.equal((await bot.webApp.rsvp(kim, { name: 'Kim', status: 'declined' })).error, APP.closed);
+});
+
+test('on an https address the bot offers the Mini App; locally it does not', async () => {
+  const { bot, calls, say, sent } = setup();
+  await bot.useWebhook('https://wedding.example/telegram/webhook', 'secret');
+  const menu = calls.find((c) => c.method === 'setChatMenuButton');
+  assert.deepEqual(menu.params.menu_button, { type: 'web_app', text: MENU_APP, web_app: { url: 'https://wedding.example/app' } });
+  await say('/start');
+  let buttons = sent().at(-1).params.reply_markup.inline_keyboard.flat();
+  assert.ok(buttons.some((b) => b.text === BUTTONS.openApp && b.web_app.url === 'https://wedding.example/app'));
+
+  bot.setOrigin('http://localhost:3000');
+  await say('/start');
+  buttons = sent().at(-1).params.reply_markup.inline_keyboard.flat();
+  assert.ok(!buttons.some((b) => b.web_app), 'Telegram opens Mini Apps over https only');
 });

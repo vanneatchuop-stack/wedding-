@@ -2,7 +2,7 @@
 import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { createApp, MAX_BODY_BYTES, SECURITY_HEADERS } from './app.js';
+import { createApp, MAX_BODY_BYTES, MINIAPP_HEADERS, SECURITY_HEADERS } from './app.js';
 import { INVITE_PATH, renderInvitePage } from './invite-page.js';
 import { inviteInfo } from './model.js';
 
@@ -17,6 +17,8 @@ const STATIC_FILES = {
   '/app.css': ['app.css', CSS],
   '/invite.js': ['invite.js', JS],
   '/invite.css': ['invite.css', CSS],
+  '/miniapp.js': ['miniapp.js', JS],
+  '/miniapp.css': ['miniapp.css', CSS],
   '/favicon.svg': ['favicon.svg', 'image/svg+xml'],
   '/fonts/fonts.css': ['fonts/fonts.css', CSS],
   '/fonts/kantumruy-pro-khmer.woff2': ['fonts/kantumruy-pro-khmer.woff2', 'font/woff2'],
@@ -43,13 +45,20 @@ export function createServer({ store, bot = null, password, publicDir, secureCoo
 
   async function handle(req, res) {
     const url = new URL(req.url, 'http://localhost');
-    if (req.method === 'GET' && STATIC_FILES[url.pathname]) {
+    const isRead = req.method === 'GET' || req.method === 'HEAD'; // Node sends no body for HEAD
+    if (isRead && STATIC_FILES[url.pathname]) {
       const [file, type] = STATIC_FILES[url.pathname];
       const body = await fs.readFile(path.join(publicDir, file));
       res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': type, 'Cache-Control': 'no-cache' });
       return res.end(body);
     }
-    const invite = req.method === 'GET' && INVITE_PATH.exec(url.pathname);
+    if (isRead && /^\/app\/?$/.test(url.pathname)) {
+      // The Telegram Mini App. (Telegram opens Mini Apps over https only, so locally it is for testing.)
+      const body = await fs.readFile(path.join(publicDir, 'miniapp.html'));
+      res.writeHead(200, { ...MINIAPP_HEADERS, 'Content-Type': HTML, 'Cache-Control': 'no-cache' });
+      return res.end(body);
+    }
+    const invite = isRead && INVITE_PATH.exec(url.pathname);
     if (invite) {
       const html = await fs.readFile(path.join(publicDir, 'invite.html'), 'utf8');
       const info = inviteInfo(store.data, invite[1] || '', bot?.info?.username);

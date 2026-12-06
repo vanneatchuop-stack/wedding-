@@ -1,7 +1,9 @@
 'use strict';
 
 /* ធៀបការ: the guest's web invitation, built from /api/invite (everyone) or /api/invite/CODE (one guest).
-   Text written by the couple or the guest only ever reaches the page through textContent. */
+   Text written by the couple or the guest only ever reaches the page through textContent.
+   The Telegram Mini App (miniapp.js) reuses it through window.WEDDING_INVITE: load() fetches the
+   invitation, rsvpBlock() draws the reply section, before() adds a section above the invitation. */
 (() => {
   const KM_MONTHS = ['មករា', 'កុម្ភៈ', 'មីនា', 'មេសា', 'ឧសភា', 'មិថុនា', 'កក្កដា', 'សីហា', 'កញ្ញា', 'តុលា', 'វិច្ឆិកា', 'ធ្នូ'];
   const KM_DAYS = ['អាទិត្យ', 'ច័ន្ទ', 'អង្គារ', 'ពុធ', 'ព្រហស្បតិ៍', 'សុក្រ', 'សៅរ៍'];
@@ -11,6 +13,8 @@
     'ដើម្បីប្រសិទ្ធិពរជ័យ សិរីសួស្តី និងសុភមង្គល ដល់យើងខ្ញុំទាំងពីរ។';
   const km = (value) => String(value).replace(/\d/g, (d) => '០១២៣៤៥៦៧៨៩'[d]);
   const $ = (selector) => document.querySelector(selector);
+  const custom = window.WEDDING_INVITE || {};
+  let ticker = 0;
 
   function h(tag, props, ...kids) {
     const el = document.createElement(tag);
@@ -111,6 +115,7 @@
   const section = (title, ...body) => h('section', { class: 'block' }, title && h('h2', { class: 'title moul', text: title }), title && ornament(), body);
 
   function countdownBlock(info) {
+    clearInterval(ticker); // the page can be drawn again (Mini App, after a reply)
     const target = weddingMoment(info);
     if (!Number.isFinite(target)) return null;
     if (target <= Date.now()) {
@@ -128,7 +133,7 @@
       });
     };
     tick();
-    setInterval(tick, 1000);
+    ticker = setInterval(tick, 1000);
     return section('រាប់ថយក្រោយដល់ថ្ងៃមង្គល', list);
   }
 
@@ -163,7 +168,7 @@
     );
   }
 
-  function rsvpBlock(info) {
+  function defaultRsvpBlock(info) {
     const g = info.guest;
     const replied = g && g.status !== 'pending';
     const body = [];
@@ -225,10 +230,11 @@
       info.dressCode && section('សម្លៀកបំពាក់', h('p', { class: 'pre', text: info.dressCode })),
       info.giftNote && section('ចំណងដៃ', h('p', { class: 'pre', text: info.giftNote })),
       info.extraInfo && section('ព័ត៌មានបន្ថែម', h('p', { class: 'pre', text: info.extraInfo })),
-      rsvpBlock(info),
+      custom.rsvpBlock ? custom.rsvpBlock(info, kit) : defaultRsvpBlock(info),
       info.contactInfo && info.rsvpOpen && info.rsvpLink && section('ទំនាក់ទំនង', h('p', { class: 'pre', text: info.contactInfo })),
     ];
     $('#invite').replaceChildren(
+      ...[custom.before?.(info, kit)].filter(Boolean),
       h('article', { class: 'paper' }, blocks),
       h('footer', { class: 'thanks' }, h('span', { class: 'moul', text: 'សូមអរគុណ' }), 'វត្តមាន និងពរជ័យរបស់អ្នក គឺជាកិត្តិយសដ៏ធំធេងសម្រាប់គ្រួសារយើងខ្ញុំ។'),
     );
@@ -248,16 +254,23 @@
     else setTimeout(done, 900);
   }
 
+  async function loadInvite() {
+    const code = codeFromUrl();
+    const res = await fetch(`/api/invite${code ? `/${encodeURIComponent(code)}` : ''}`, { headers: { accept: 'application/json' } });
+    if (!res.ok) throw new Error(String(res.status));
+    return res.json();
+  }
+
+  // What a custom reply section (the Mini App) may use.
+  const kit = { h, section, km, formalDate, render, defaultRsvpBlock };
+
   async function main() {
     const status = $('#cover-status');
     const openButton = $('#open-btn');
-    const code = codeFromUrl();
     try {
-      const res = await fetch(`/api/invite${code ? `/${encodeURIComponent(code)}` : ''}`, { headers: { accept: 'application/json' } });
-      if (!res.ok) throw new Error(String(res.status));
-      render(await res.json());
-    } catch {
-      status.textContent = 'មិនអាចបើកធៀបការបានទេ។ សូមពិនិត្យអ៊ីនធឺណិត ហើយព្យាយាមម្តងទៀត។';
+      render(await (custom.load ? custom.load() : loadInvite()));
+    } catch (err) {
+      status.textContent = err?.userMessage || 'មិនអាចបើកធៀបការបានទេ។ សូមពិនិត្យអ៊ីនធឺណិត ហើយព្យាយាមម្តងទៀត។';
       openButton.textContent = 'ព្យាយាមម្តងទៀត';
       openButton.disabled = false;
       openButton.addEventListener('click', () => window.location.reload(), { once: true });

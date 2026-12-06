@@ -2,6 +2,7 @@
  * Cloudflare Workers entry point.
  *  - The dashboard files in ./public are served by Workers Static Assets.
  *  - /i and /i/CODE are the guests' web invitation (invite.html with this wedding's link preview).
+ *  - /app is the Telegram Mini App (miniapp.html), which Telegram Web may show in a frame.
  *  - /api/* and the Telegram webhook go to a single Durable Object, which owns all wedding data
  *    (so every RSVP and dashboard edit is applied in order, with nothing lost).
  * Secrets: BOT_TOKEN and ADMIN_PASSWORD (set them with `npm run deploy` or `wrangler secret put`).
@@ -9,13 +10,14 @@
 import { DurableObject } from 'cloudflare:workers';
 import { Buffer } from 'node:buffer';
 import crypto from 'node:crypto';
-import { createApp, MAX_BODY_BYTES, SECURITY_HEADERS } from './app.js';
+import { createApp, MAX_BODY_BYTES, MINIAPP_HEADERS, SECURITY_HEADERS } from './app.js';
 import { createBot } from './bot.js';
 import { DurableStore } from './do-store.js';
 import { INVITE_PATH, renderInvitePage } from './invite-page.js';
 import { TelegramApi } from './telegram.js';
 
 const WEBHOOK_PATH = '/telegram/webhook';
+const APP_PATH = /^\/app\/?$/;
 
 function safeEqual(a, b) {
   const x = Buffer.from(String(a));
@@ -39,16 +41,27 @@ async function invitePage(request, env, code) {
   ]);
   if (!page.ok) return page;
   const html = await page.text();
-  return new Response(info ? renderInvitePage(html, info) : html, {
+  return new Response(request.method === 'HEAD' ? null : info ? renderInvitePage(html, info) : html, {
     headers: { ...SECURITY_HEADERS, 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' },
+  });
+}
+
+/** The Mini App page, with headers that let Telegram Web (and only it) frame it. */
+async function miniAppPage(request, env) {
+  const page = await env.ASSETS.fetch(new Request(new URL('/miniapp', request.url))); // miniapp.html
+  if (!page.ok) return page;
+  return new Response(request.method === 'HEAD' ? null : page.body, {
+    headers: { ...MINIAPP_HEADERS, 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' },
   });
 }
 
 export default {
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
-    const invite = request.method === 'GET' && INVITE_PATH.exec(pathname);
+    const isRead = request.method === 'GET' || request.method === 'HEAD';
+    const invite = isRead && INVITE_PATH.exec(pathname);
     if (invite) return invitePage(request, env, invite[1] || '');
+    if (isRead && APP_PATH.test(pathname)) return miniAppPage(request, env);
     const isWebhook = pathname === WEBHOOK_PATH;
     if (!isWebhook && !pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
 
@@ -96,6 +109,7 @@ export class WeddingPlanner extends DurableObject {
     const url = new URL(request.url);
     // Always read the body first: a forwarded request must be consumed before we answer.
     const body = ['GET', 'HEAD'].includes(request.method) ? null : await request.text();
+    this.bot?.setOrigin?.(url.origin); // where the Mini App lives, for the bot's "open" buttons
     if (url.pathname === WEBHOOK_PATH) return this.telegramUpdate(request, body);
     if (!this.app) {
       return Response.json(

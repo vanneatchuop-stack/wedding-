@@ -265,6 +265,80 @@
     return out;
   }
 
+  // ---------- The Telegram Mini App (src/bot.js webApp) ----------
+  // There is no Telegram sign-in here: ?c=CODE picks the guest, ?c=HOST shows the couple's summary,
+  // and no code is a new guest who types their own name.
+  let appGuest = null;
+  let appHost = false;
+
+  function appView() {
+    const st = db.settings;
+    const g = appGuest;
+    const s = stats();
+    const recent = db.guests
+      .filter((x) => x.status !== 'pending' && x.respondedAt)
+      .sort((a, b) => (a.respondedAt < b.respondedAt ? 1 : -1))
+      .slice(0, 5)
+      .map((x) => ({ name: x.name, status: x.status, partySize: x.partySize || 0 }));
+    return {
+      ...inviteInfo(g ? g.inviteCode : ''),
+      app: {
+        notice: '',
+        needsCode: false,
+        askName: !g,
+        reply: {
+          name: g?.name || '',
+          status: g?.status || 'pending',
+          side: g?.side || '',
+          partySize: g?.partySize || 1,
+          companions: g?.companions || [],
+          meals: g?.meals || [],
+          dietary: g?.dietary || '',
+          phone: g?.phone || '',
+          message: g?.message || '',
+        },
+        sides: [...st.sides, 'ទាំងពីរខាង'],
+        maxParty: Math.min(20, Math.max(1, g?.maxPartySize || st.maxPartySize || 1)),
+        mealOptions: st.askMeal ? st.mealOptions : [],
+        askPhone: Boolean(st.askPhone),
+        summary: appHost
+          ? { parties: s.parties, attendingParties: s.attendingParties, attendingPeople: s.attendingPeople, declinedParties: s.declinedParties, pendingParties: s.pendingParties, recent }
+          : null,
+      },
+    };
+  }
+
+  function appReply(b) {
+    if (b.status !== 'attending' && b.status !== 'declined') return { error: 'សូមជ្រើសរើសថា អ្នកអាចមក ឬមិនអាចមក។' };
+    const attending = b.status === 'attending';
+    const size = attending ? Math.min(20, Math.max(1, Number(b.partySize) || 1)) : 0;
+    const meals = (b.meals || []).filter(Boolean);
+    if (attending && db.settings.askMeal && meals.length < size) return { error: 'សូមជ្រើសរើសម្ហូបសម្រាប់មនុស្សម្នាក់ៗ។' };
+    let g = appGuest;
+    if (!g) {
+      const name = String(b.name || '').trim();
+      if (Array.from(name).length < 2) return { error: 'សូមបញ្ចូលឈ្មោះពេញរបស់អ្នក។' };
+      g = guest(name, { source: 'bot', telegramId: chatId(), createdAt: new Date().toISOString() });
+      db.guests.push(g);
+      appGuest = g;
+    }
+    const first = g.status === 'pending';
+    Object.assign(g, {
+      status: b.status,
+      partySize: size,
+      companions: attending && size > 1 ? list(b.companions, /[,;\n]+/).slice(0, size - 1) : [],
+      meals: attending && db.settings.askMeal ? meals.slice(0, size) : [],
+      dietary: attending ? String(b.dietary || '').trim() : '',
+      side: g.side || (attending ? String(b.side || '') : ''),
+      phone: String(b.phone || '').trim() || g.phone,
+      message: String(b.message || '').trim(),
+      respondedAt: g.respondedAt || new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+    log('rsvp', `${g.name} ${first ? 'បានឆ្លើយតប' : 'បានកែប្រែការឆ្លើយតប'}៖ ${attending ? `មកចូលរួម (${g.partySize} នាក់)` : 'មិនអាចមក'}`);
+    return appView();
+  }
+
   const defaults = { tasks: { done: false, due: '', notes: '' }, budget: { estimated: 0, actual: 0, paid: 0, notes: '', vendor: '', item: '' }, schedule: { description: '' } };
 
   window.fetch = async (input, options = {}) => {
@@ -277,6 +351,16 @@
     let m;
 
     if ((m = path.match(/^\/api\/invite(?:\/([^/]+))?$/))) return reply(inviteInfo(m[1] && decodeURIComponent(m[1])));
+    if (path === '/api/app') {
+      const wanted = String(body.code || '').toUpperCase();
+      appHost = wanted === 'HOST';
+      appGuest = db.guests.find((x) => x.inviteCode === wanted) || null;
+      return reply(appView());
+    }
+    if (path === '/api/app/rsvp') {
+      const result = appReply(body);
+      return reply(result, result.error ? 400 : 200);
+    }
     if (path === '/api/session') return reply({ authenticated: true });
     if (path === '/api/login' || path === '/api/logout') return reply({ ok: true });
     if (path === '/api/state') return reply(state());
@@ -364,4 +448,37 @@
     if (path === '/api/restore') return reply({ error: 'ការស្តារទិន្នន័យដំណើរការក្នុងកម្មវិធីពិត។' }, 400);
     return missing();
   };
+
+  // The sample bot (@your_wedding_bot) is not a real bot of this wedding, and may belong to a stranger:
+  // a Telegram link shows a short note instead of leaving the mockup.
+  let note = null;
+  let noteTimer = 0;
+  document.addEventListener(
+    'click',
+    (event) => {
+      if (!event.target.closest?.('a[href^="https://t.me/"]')) return;
+      event.preventDefault();
+      if (!note) {
+        note = document.createElement('div');
+        note.setAttribute('role', 'status');
+        Object.assign(note.style, {
+          position: 'fixed', left: '50%', bottom: 'max(20px, env(safe-area-inset-bottom))', transform: 'translateX(-50%)',
+          zIndex: '100', width: 'max-content', maxWidth: 'calc(100% - 32px)', padding: '10px 18px', borderRadius: '14px',
+          background: '#2a1a1d', color: '#fff8ec', boxShadow: '0 8px 24px rgba(0, 0, 0, 0.25)',
+          fontFamily: 'inherit', fontSize: '14px', lineHeight: '1.7', textAlign: 'center',
+        });
+        document.body.append(note);
+      }
+      note.hidden = false;
+      note.textContent = '';
+      requestAnimationFrame(() => {
+        note.textContent = 'នេះជាគំរូប៉ុណ្ណោះ — ក្នុងកម្មវិធីពិត តំណនេះបើកបូត Telegram។';
+      });
+      clearTimeout(noteTimer);
+      noteTimer = setTimeout(() => {
+        note.hidden = true;
+      }, 4000);
+    },
+    true,
+  );
 })();

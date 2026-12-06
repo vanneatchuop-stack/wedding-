@@ -44,6 +44,15 @@ export const SECURITY_HEADERS = {
     "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
 };
 
+/** The Mini App page (/app) runs inside Telegram, and Telegram Web shows it in a frame. */
+export const MINIAPP_HEADERS = {
+  ...Object.fromEntries(Object.entries(SECURITY_HEADERS).filter(([name]) => name !== 'X-Frame-Options')),
+  'Content-Security-Policy': SECURITY_HEADERS['Content-Security-Policy'].replace(
+    "frame-ancestors 'none'",
+    'frame-ancestors https://web.telegram.org',
+  ),
+};
+
 export class HttpError extends Error {
   constructor(status, message) {
     super(message);
@@ -471,6 +480,39 @@ export function createApp({ store, bot = null, password, secureCookies = false, 
   route('GET', '/api/invite/:code', ({ params }) => json(200, inviteInfo(db(), params.code, bot?.info.username)), {
     auth: false,
   });
+
+  // ----- Telegram Mini App: guests are signed in by Telegram (signed init data), not by a password -----
+
+  function webAppUser(body) {
+    if (!bot?.webApp) fail(503, 'បូត Telegram មិនទាន់ដំណើរការ');
+    const auth = bot.webApp.verify(body.initData);
+    if (!auth) fail(401, 'សូមបិទ ហើយបើកធៀបការម្តងទៀតពីក្នុង Telegram។');
+    return auth;
+  }
+
+  route(
+    'POST',
+    '/api/app',
+    ({ req }) => {
+      const body = readJson(req);
+      const { user, startParam } = webAppUser(body);
+      return json(200, bot.webApp.open(user, cleanText(body.code, 32) || startParam));
+    },
+    { auth: false },
+  );
+
+  route(
+    'POST',
+    '/api/app/rsvp',
+    async ({ req }) => {
+      const body = readJson(req);
+      const { user } = webAppUser(body);
+      const result = await bot.webApp.rsvp(user, body);
+      if (result.error) fail(400, result.error);
+      return json(200, result);
+    },
+    { auth: false },
+  );
 
   // ----- Messages to guests -----
 
