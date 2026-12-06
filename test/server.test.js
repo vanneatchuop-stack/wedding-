@@ -31,7 +31,7 @@ test('serves the dashboard page with security headers', async () => {
   assert.equal(res.status, 200);
   assert.match(res.headers.get('content-security-policy'), /script-src 'self'/);
   assert.match(await res.text(), /ផ្ទាំងគ្រប់គ្រងអាពាហ៍ពិពាហ៍/);
-  for (const file of ['/app.js', '/invite.js', '/invite.css', '/fonts/fonts.css', '/fonts/moul-khmer.woff2']) {
+  for (const file of ['/app.js', '/qr.js', '/invite.js', '/invite.css', '/fonts/fonts.css', '/fonts/moul-khmer.woff2']) {
     assert.equal((await fetch(base + file)).status, 200, file);
   }
   assert.equal((await fetch(`${base}/package.json`)).status, 404);

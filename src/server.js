@@ -15,6 +15,7 @@ const STATIC_FILES = {
   '/index.html': ['index.html', HTML],
   '/app.js': ['app.js', JS],
   '/app.css': ['app.css', CSS],
+  '/qr.js': ['qr.js', JS],
   '/invite.js': ['invite.js', JS],
   '/invite.css': ['invite.css', CSS],
   '/miniapp.js': ['miniapp.js', JS],

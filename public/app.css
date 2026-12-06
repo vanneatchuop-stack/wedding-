@@ -279,6 +279,10 @@ input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px;
 .share-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; }
 .share-grid { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; align-items: center; gap: 10px 14px; font-size: 13px; }
 .share-grid .span-all { grid-column: 1 / -1; margin: 0; }
+.share-actions { display: flex; gap: 6px; }
+.qr-box { display: grid; justify-items: center; gap: 8px; text-align: center; }
+.qr-box svg { display: block; width: min(320px, 100%); height: auto; border-radius: 12px; border: 1px solid var(--border); }
+.qr-box p { margin: 0; max-width: 46ch; }
 
 /* ---------- Lists ---------- */
 .list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }

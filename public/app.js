@@ -78,6 +78,7 @@ const ICONS = {
   download: ['M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4', 'M7 10l5 5 5-5', 'M12 15V3'],
   x: ['M18 6L6 18', 'M6 6l12 12'],
   eye: ['M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z'],
+  qr: ['M3 3h7v7H3z', 'M14 3h7v7h-7z', 'M3 14h7v7H3z', 'M14 14h3v3h-3z', 'M20 14v1', 'M14 20h1', 'M18 18h3v3h-3z'],
 };
 
 function icon(name) {
@@ -530,6 +531,36 @@ function inviteMessage(g, d) {
   return `សួស្តី ${g.name}! 💍\nយើងខ្ញុំមានកិត្តិយសសូមគោរពអញ្ជើញ ចូលរួមពិធីមង្គលអាពាហ៍ពិពាហ៍${couple}${when}។\nសូមបើកធៀបការ និងឆ្លើយតបនៅទីនេះ៖ ${invitePage(g.inviteCode)}`;
 }
 
+/** A QR code of a link: to print on paper invitations, or to show on a screen at the venue. */
+const QR_COLOR = '#2b1a1f';
+
+function openQr(title, url, fileName) {
+  if (!window.WeddingQR) return toast('មិនអាចបង្កើត QR code បានទេ', true);
+  return openModal({
+    title,
+    body: h(
+      'div',
+      { class: 'qr-box' },
+      window.WeddingQR.svg(url, { label: `QR code៖ ${url}`, color: QR_COLOR }),
+      h('p', { class: 'link-text muted small', text: url }),
+      h('p', { class: 'muted small', text: 'ស្កេនដោយកាមេរ៉ាទូរស័ព្ទ ដើម្បីបើកតំណ។ ទាញយកជា PNG ដើម្បីបោះពុម្ពលើធៀបក្រដាស ឬផ្ញើជារូបភាព។' }),
+    ),
+    footer: [
+      button('ចម្លងតំណ', () => copyText(url, 'បានចម្លងតំណ'), { iconName: 'copy' }),
+      button('ទាញយក PNG', () => downloadQr(url, fileName), { variant: 'primary', iconName: 'download' }),
+    ],
+  });
+}
+
+function downloadQr(url, fileName) {
+  const link = h('a', { href: window.WeddingQR.png(url, { size: 1200, color: QR_COLOR }), download: `${fileName.replace(/[\\/:*?"<>|]+/g, '-')}.png` });
+  document.body.append(link);
+  link.click();
+  link.remove();
+}
+
+const qrButton = (title, url, fileName) => button('QR', () => openQr(title, url, fileName), { small: true, iconName: 'qr', title: 'បង្ហាញ QR code' });
+
 function summarizeMeals(meals) {
   const counts = new Map();
   for (const meal of meals || []) counts.set(meal, (counts.get(meal) || 0) + 1);
@@ -915,10 +946,12 @@ function pageGuests(d) {
     { class: 'card share-grid' },
     h('strong', { text: 'តំណធៀបការ' }),
     h('a', { class: 'link-text', href: inviteAll, target: '_blank', rel: 'noopener', text: inviteAll }),
-    button('ចម្លង', () => copyText(inviteAll, 'បានចម្លងតំណ'), { small: true, iconName: 'copy' }),
+    h('div', { class: 'share-actions' }, button('ចម្លង', () => copyText(inviteAll, 'បានចម្លងតំណ'), { small: true, iconName: 'copy' }), qrButton('QR code ធៀបការ', inviteAll, 'QR-ធៀបការ')),
     h('strong', { text: 'តំណ Telegram' }),
     botLink ? h('a', { class: 'link-text', href: botLink, target: '_blank', rel: 'noopener', text: botLink }) : h('span', { class: 'muted', text: 'នឹងបង្ហាញ ពេលបូត Telegram ដំណើរការ។' }),
-    botLink ? button('ចម្លង', () => copyText(botLink, 'បានចម្លងតំណ'), { small: true, iconName: 'copy' }) : h('span'),
+    botLink
+      ? h('div', { class: 'share-actions' }, button('ចម្លង', () => copyText(botLink, 'បានចម្លងតំណ'), { small: true, iconName: 'copy' }), qrButton('QR code បូត Telegram', botLink, 'QR-Telegram'))
+      : h('span'),
     h('p', { class: 'muted small span-all', text: 'អ្នកណាក៏អាចឆ្លើយតបតាមតំណទាំងពីរនេះបាន។ សម្រាប់ភ្ញៀវក្នុងបញ្ជី សូមប្រើប៊ូតុង “ចម្លងការអញ្ជើញ” ដើម្បីផ្ញើធៀបការដែលមានឈ្មោះភ្ញៀវផ្ទាល់ ហើយការឆ្លើយតបនឹងភ្ជាប់ទៅភ្ញៀវនោះ។' }),
   );
 
@@ -973,6 +1006,7 @@ function telegramBox(g, d) {
       { class: 'row' },
       button('ចម្លងការអញ្ជើញ', () => copyText(inviteMessage(g, d), 'បានចម្លងការអញ្ជើញ'), { small: true, iconName: 'copy' }),
       linkButton('មើលធៀប', page, 'eye'),
+      qrButton(`QR code ធៀបរបស់ ${g.name}`, page, `QR-ធៀប-${g.name}`),
       link && button('ចម្លងតំណ Telegram', () => copyText(link, 'បានចម្លងតំណ'), { small: true }),
       button(
         'លេខកូដថ្មី',
@@ -1547,7 +1581,14 @@ function pageSettings(d) {
     cardHead('បូត Telegram'),
     h('div', { class: 'pill' }, h('span', { class: 'dot', style: { background: botColor(bot) } }), h('strong', { text: botLabel(bot) }), bot.username && h('span', { class: 'muted', text: `@${bot.username}` })),
     bot.error && h('p', { class: 'form-error', text: bot.error }),
-    botLink && h('div', { class: 'share-row', style: { marginTop: '12px' } }, h('a', { class: 'link-text', href: botLink, target: '_blank', rel: 'noopener', text: botLink }), button('ចម្លង', () => copyText(botLink, 'បានចម្លងតំណ'), { small: true, iconName: 'copy' })),
+    botLink &&
+      h(
+        'div',
+        { class: 'share-row', style: { marginTop: '12px' } },
+        h('a', { class: 'link-text', href: botLink, target: '_blank', rel: 'noopener', text: botLink }),
+        button('ចម្លង', () => copyText(botLink, 'បានចម្លងតំណ'), { small: true, iconName: 'copy' }),
+        qrButton('QR code បូត Telegram', botLink, 'QR-Telegram'),
+      ),
     h('p', { class: 'muted small', text: 'ចែករំលែកតំណនេះគ្រប់ទីកន្លែង៖ ធៀបការ QR code ក្រុមជជែក។ ដើម្បីឱ្យការឆ្លើយតបត្រូវនឹងបញ្ជីភ្ញៀវ សូមផ្ញើធៀបការផ្ទាល់ខ្លួនពីទំព័រភ្ញៀវ។' }),
     bot.username && h('div', { class: 'form-section-title', text: 'ធៀបការក្នុង Telegram (Mini App)' }),
     bot.appUrl &&

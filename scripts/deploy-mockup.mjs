@@ -23,6 +23,7 @@ const FILES = [
   'mockup/demo.js',
   'public/app.js',
   'public/app.css',
+  'public/qr.js',
   'public/invite.js',
   'public/invite.css',
   'public/miniapp.js',
