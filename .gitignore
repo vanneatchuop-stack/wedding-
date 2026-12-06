@@ -1,0 +1,10 @@
+# Secrets and local data — never commit these
+.env
+.dev.vars
+data/
+
+# Cloudflare / npm local files
+.wrangler/
+node_modules/
+*.log
+.DS_Store

@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="km">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>ផ្ទាំងគ្រប់គ្រងអាពាហ៍ពិពាហ៍ · គំរូ</title>
+  <!-- Clickable mockup: the real dashboard (../public) running on sample data from demo.js.
+       Open this file straight in a browser; no server, password or bot needed. -->
+  <link rel="icon" href="../public/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../public/fonts/fonts.css">
+  <link rel="stylesheet" href="../public/app.css">
+  <style>
+    .mockup-tag {
+      position: fixed; right: 12px; bottom: 12px; z-index: 90; pointer-events: none;
+      padding: 2px 12px; border-radius: 999px; font-size: 12px;
+      background: var(--surface-1); color: var(--text-secondary); border: 1px dashed var(--border-strong, var(--border));
+    }
+  </style>
+  <script src="demo.js"></script>
+  <script src="../public/app.js" defer></script>
+</head>
+<body>
+  <div id="login" class="login" hidden>
+    <form id="login-form" class="login-card">
+      <div class="brand-mark" aria-hidden="true">♡</div>
+      <h1>ផ្ទាំងគ្រប់គ្រងអាពាហ៍ពិពាហ៍</h1>
+      <p class="muted">ចូលដើម្បីគ្រប់គ្រងភ្ញៀវ ការឆ្លើយតប និងផែនការរៀបការរបស់អ្នក។</p>
+      <label class="field">
+        <span>ពាក្យសម្ងាត់</span>
+        <input class="input" type="password" name="password" autocomplete="current-password" required>
+      </label>
+      <p class="form-error" id="login-error" role="alert" hidden></p>
+      <button class="btn btn-primary btn-block" type="submit">ចូល</button>
+    </form>
+  </div>
+
+  <div id="app" class="app" hidden>
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">♡</div>
+        <div>
+          <div class="brand-names" id="brand-names"></div>
+          <div class="brand-date" id="brand-date"></div>
+        </div>
+      </div>
+      <nav class="nav" id="nav" aria-label="ផ្នែក"></nav>
+      <div class="sidebar-foot">
+        <div id="bot-status" class="bot-status"></div>
+        <div class="foot-actions">
+          <button id="theme-btn" class="btn btn-ghost btn-sm" type="button"></button>
+          <button id="logout-btn" class="btn btn-ghost btn-sm" type="button">ចាកចេញ</button>
+        </div>
+      </div>
+    </aside>
+    <main class="main">
+      <header class="page-head">
+        <h1 id="page-title"></h1>
+        <div class="page-actions" id="page-actions"></div>
+      </header>
+      <div id="banner"></div>
+      <div id="content" class="content"></div>
+    </main>
+  </div>
+
+  <div id="modal-root"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+  <div class="mockup-tag" aria-hidden="true">គំរូ · ទិន្នន័យសាកល្បង · មិនរក្សាទុកការផ្លាស់ប្តូរ</div>
+</body>
+</html>

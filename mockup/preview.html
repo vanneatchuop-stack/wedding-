@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="km">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>គំរូ៖ ធៀបការ និងផ្ទាំងគ្រប់គ្រង</title>
+  <!-- One page to try both mockups: the guest's invitation in a phone, and the couple's dashboard.
+       Works opened as mockup/preview.html, or served from a folder that holds mockup/ and public/. -->
+  <style>
+    /* VOICE: a wedding, so calm and formal: maroon and gold, Moul for the one title.
+       IDEA: a guest's phone beside the couple's planning desk.
+       PICTURE: the live invitation inside a phone frame; the live dashboard full width.
+       COLOUR and TYPE: maroon band, ivory ground, gold accent; Kantumruy Pro, Moul.
+       LAYOUT: band with the two views; phone left, guest choices right; stacked under 760px. */
+    :root {
+      color-scheme: light dark;
+      --maroon: #6b1d2c;
+      --gold: #c9a45c;
+      --bg: light-dark(#f6f0e6, #1b1416);
+      --card: light-dark(#fffdf8, #261c1f);
+      --ink: light-dark(#3b2a22, #f1e6dc);
+      --muted: light-dark(#76614f, #bfae9f);
+      --line: light-dark(rgba(184, 137, 59, 0.35), rgba(201, 164, 92, 0.3));
+    }
+    :root[data-theme=light] { color-scheme: light; }
+    :root[data-theme=dark] { color-scheme: dark; }
+    * { box-sizing: border-box; min-width: 0; }
+    [hidden] { display: none !important; }
+    body {
+      margin: 0; background: var(--bg); color: var(--ink); overflow-x: clip;
+      font: 16px/1.7 "Kantumruy Pro", "Noto Sans Khmer", "Khmer UI", "Khmer Sangam MN", system-ui, sans-serif;
+    }
+    .band {
+      position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px;
+      padding: 10px max(3vw, 14px); background: var(--maroon); color: #fff6dc;
+    }
+    .band h1 { margin: 0; font: 400 17px/2 "Moul", "Khmer OS Muol Light", serif; }
+    .tabs { display: flex; gap: 6px; margin-inline-start: auto; }
+    .tabs a {
+      display: inline-flex; align-items: center; min-height: 40px; padding: 4px 16px; border-radius: 999px;
+      color: #f3e1b4; text-decoration: none; font-weight: 600; border: 1px solid rgba(243, 225, 180, 0.35);
+    }
+    .tabs a[aria-current="page"] { background: #f3e1b4; color: var(--maroon); border-color: #f3e1b4; }
+    .tabs a:focus-visible, .guest:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+    .note { width: 100%; margin: -6px 0 0; font-size: 13px; color: rgba(243, 225, 180, 0.8); }
+
+    .invite-view { display: grid; grid-template-columns: auto minmax(0, 420px); justify-content: center; gap: 36px; padding: 28px 16px 40px; }
+    .phone {
+      width: 402px; height: min(820px, calc(100vh - 150px)); min-height: 560px; padding: 6px;
+      border-radius: 44px; background: #17110f; box-shadow: 0 24px 60px rgba(40, 10, 18, 0.35), inset 0 0 0 2px #3a2b25;
+    }
+    .phone iframe { width: 100%; height: 100%; border: 0; border-radius: 38px; background: #6b1d2c; display: block; }
+    .side h2 { margin: 6px 0 4px; font: 400 17px/2 "Moul", "Khmer OS Muol Light", serif; color: light-dark(var(--maroon), #f3e1b4); }
+    .side p { margin: 0 0 12px; color: var(--muted); font-size: 15px; }
+    .guests { display: grid; gap: 8px; margin: 0 0 22px; padding: 0; list-style: none; }
+    .guest {
+      width: 100%; display: grid; grid-template-columns: 12px minmax(0, 1fr); gap: 4px 10px; align-items: baseline; text-align: start;
+      padding: 10px 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); color: var(--ink);
+      font: inherit; cursor: pointer;
+    }
+    .guest[aria-pressed="true"] { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold) inset; }
+    .guest .dot { width: 10px; height: 10px; border-radius: 50%; align-self: center; }
+    .guest strong { font-weight: 600; }
+    .guest small { grid-column: 2; color: var(--muted); font-size: 13px; }
+    .steps { margin: 0; padding: 0 0 0 1.4em; color: var(--ink); font-size: 15px; }
+    .steps li { margin-bottom: 6px; }
+
+    /* The dashboard fills the screen under the band, whatever the band's height. */
+    body.dash { height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+    body.dash main, body.dash .dashboard-view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+    .dashboard-view iframe { display: block; flex: 1; width: 100%; min-height: 0; border: 0; background: var(--bg); }
+
+    @media (max-width: 760px) {
+      .invite-view { grid-template-columns: minmax(0, 1fr); gap: 18px; padding: 16px 12px 28px; }
+      .side { order: -1; }
+      .phone { width: 100%; height: 78vh; padding: 0; border-radius: 22px; background: none; box-shadow: none; }
+      .phone iframe { border-radius: 22px; box-shadow: 0 10px 30px rgba(40, 10, 18, 0.25); }
+      .guests { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 0; }
+      .how { display: none; }
+      .band { position: static; }
+      .tabs { margin-inline-start: 0; }
+    }
+  </style>
+</head>
+<body>
+  <header class="band">
+    <h1>គំរូ៖ ធៀបការ និងផ្ទាំងគ្រប់គ្រង</h1>
+    <nav class="tabs" aria-label="ទំព័រគំរូ">
+      <a href="#invite" data-view="invite">ធៀបការរបស់ភ្ញៀវ</a>
+      <a href="#dashboard" data-view="dashboard">ផ្ទាំងគ្រប់គ្រង</a>
+    </nav>
+    <p class="note">ទិន្នន័យសាកល្បង (គូស្វាមីភរិយា និងភ្ញៀវ មិនមែនជាមនុស្សពិត) · ការផ្លាស់ប្តូរមិនត្រូវបានរក្សាទុកទេ</p>
+  </header>
+
+  <main>
+    <section class="invite-view" id="view-invite" aria-label="ធៀបការរបស់ភ្ញៀវ">
+      <div class="phone"><iframe id="phone" title="ធៀបការ" loading="eager"></iframe></div>
+      <div class="side">
+        <h2>មើលធៀបជាភ្ញៀវ</h2>
+        <p>ភ្ញៀវម្នាក់ៗទទួលបានតំណផ្ទាល់ខ្លួន ដែលបង្ហាញឈ្មោះ និងស្ថានភាពការឆ្លើយតបរបស់គេ។ ចុច «បើកធៀប» ក្នុងទូរស័ព្ទ។</p>
+        <ul class="guests" id="guests"></ul>
+        <div class="how">
+        <h2>របៀបដំណើរការ</h2>
+        <ol class="steps">
+          <li>ក្នុងផ្ទាំងគ្រប់គ្រង ចុច «ចម្លងការអញ្ជើញ» ហើយផ្ញើតាម Telegram ឬ Messenger។</li>
+          <li>ភ្ញៀវបើកធៀប ហើយឃើញឈ្មោះរបស់ខ្លួន ថ្ងៃ ម៉ោង កម្មវិធី និងផែនទី។</li>
+          <li>ភ្ញៀវចុច «ឆ្លើយតបតាម Telegram» បូតសួរសំណួរពីរបី ហើយចម្លើយចូលផ្ទាំងគ្រប់គ្រងភ្លាមៗ។</li>
+        </ol>
+        </div>
+      </div>
+    </section>
+
+    <section class="dashboard-view" id="view-dashboard" aria-label="ផ្ទាំងគ្រប់គ្រង" hidden>
+      <iframe id="dashboard" title="ផ្ទាំងគ្រប់គ្រង"></iframe>
+    </section>
+  </main>
+
+  <script>
+  {
+    // Locally this file sits in mockup/; when served, it may be the folder's index.html beside mockup/ and public/.
+    const base = /\/mockup\/[^/]*$/.test(location.pathname) ? '' : 'mockup/';
+    const fonts = document.createElement('link');
+    fonts.rel = 'stylesheet';
+    fonts.href = `${base}../public/fonts/fonts.css`;
+    document.head.append(fonts);
+
+    // The same sample guests as demo.js.
+    const GUESTS = [
+      { code: 'T3JSCKMD', name: 'លោក ហេង សុវណ្ណារ៉ា', note: 'បានឆ្លើយថាមក (២ នាក់)', color: '#257de0' },
+      { code: 'XE6JAZKS', name: 'លោក ពេជ្រ រតនា', note: 'បានឆ្លើយថាមិនអាចមក', color: '#f47230' },
+      { code: '97CB3U5P', name: 'លោក គឹម សុខា', note: 'មិនទាន់ឆ្លើយតប', color: '#00b894' },
+      { code: '', name: 'ធៀបទូទៅ', note: 'តំណមួយសម្រាប់អ្នកទាំងអស់គ្នា', color: '#c9a45c' },
+    ];
+    const list = document.getElementById('guests');
+    const phoneBox = document.querySelector('.phone');
+    let current = GUESTS[0].code;
+
+    function showGuest(code) {
+      current = code;
+      // A new frame each time, so the invitation opens from its cover again.
+      const frame = document.createElement('iframe');
+      frame.id = 'phone';
+      frame.title = 'ធៀបការ';
+      frame.src = `${base}invite.html${code ? `#${code}` : ''}`;
+      phoneBox.replaceChildren(frame);
+      for (const b of list.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.code === code));
+    }
+
+    for (const g of GUESTS) {
+      const li = document.createElement('li');
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'guest';
+      b.dataset.code = g.code;
+      const dot = document.createElement('span');
+      dot.className = 'dot';
+      dot.style.background = g.color;
+      const name = document.createElement('strong');
+      name.textContent = g.name;
+      const note = document.createElement('small');
+      note.textContent = g.note;
+      b.append(dot, name, note);
+      b.addEventListener('click', () => showGuest(g.code));
+      li.append(b);
+      list.append(li);
+    }
+
+    const dashboard = document.getElementById('dashboard');
+    function route() {
+      const view = location.hash === '#dashboard' ? 'dashboard' : 'invite';
+      document.getElementById('view-invite').hidden = view !== 'invite';
+      document.getElementById('view-dashboard').hidden = view !== 'dashboard';
+      for (const a of document.querySelectorAll('.tabs a')) {
+        if (a.dataset.view === view) a.setAttribute('aria-current', 'page');
+        else a.removeAttribute('aria-current');
+      }
+      document.body.classList.toggle('dash', view === 'dashboard');
+      if (view === 'dashboard' && !dashboard.src) dashboard.src = `${base}index.html#overview`;
+    }
+    window.addEventListener('hashchange', route);
+    route();
+    showGuest(current);
+  }
+  </script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+# Cloudflare Workers configuration. Deploy with:  npm run deploy
+name = "wedding-rsvp"
+main = "src/worker.js"
+compatibility_date = "2025-09-01"
+compatibility_flags = ["nodejs_compat"]
+
+# The dashboard (index.html, app.js, app.css…) is served as static files.
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+# One Durable Object holds all wedding data (guests, RSVPs, plans, settings).
+[[durable_objects.bindings]]
+name = "WEDDING"
+class_name = "WeddingPlanner"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["WeddingPlanner"]
+
+[observability]
+enabled = true
