@@ -198,7 +198,7 @@
     };
   }
 
-  const BOT = { status: 'online', username: 'your_wedding_bot', name: 'បូតមង្គលការ', error: null };
+  const BOT = { status: 'online', username: 'your_wedding_bot', name: 'បូតមង្គលការ', error: null, appUrl: new URL('miniapp.html', window.location.href).href };
   const state = () => ({ ...db, timeframes: TIMEFRAMES, audiences: AUDIENCES, stats: stats(), bot: BOT });
 
   /** What GET /api/invite[/CODE] returns (src/model.js inviteInfo). */

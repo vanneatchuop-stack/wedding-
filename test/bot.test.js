@@ -413,6 +413,7 @@ test('replies close in the Mini App too', async () => {
 test('on an https address the bot offers the Mini App; locally it does not', async () => {
   const { bot, calls, say, sent } = setup();
   await bot.useWebhook('https://wedding.example/telegram/webhook', 'secret');
+  assert.equal(bot.info.appUrl, 'https://wedding.example/app', 'the dashboard shows it');
   const menu = calls.find((c) => c.method === 'setChatMenuButton');
   assert.deepEqual(menu.params.menu_button, { type: 'web_app', text: MENU_APP, web_app: { url: 'https://wedding.example/app' } });
   await say('/start');
@@ -420,6 +421,7 @@ test('on an https address the bot offers the Mini App; locally it does not', asy
   assert.ok(buttons.some((b) => b.text === BUTTONS.openApp && b.web_app.url === 'https://wedding.example/app'));
 
   bot.setOrigin('http://localhost:3000');
+  assert.equal(bot.info.appUrl, '');
   await say('/start');
   buttons = sent().at(-1).params.reply_markup.inline_keyboard.flat();
   assert.ok(!buttons.some((b) => b.web_app), 'Telegram opens Mini Apps over https only');

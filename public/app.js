@@ -1549,6 +1549,16 @@ function pageSettings(d) {
     bot.error && h('p', { class: 'form-error', text: bot.error }),
     botLink && h('div', { class: 'share-row', style: { marginTop: '12px' } }, h('a', { class: 'link-text', href: botLink, target: '_blank', rel: 'noopener', text: botLink }), button('ចម្លង', () => copyText(botLink, 'បានចម្លងតំណ'), { small: true, iconName: 'copy' })),
     h('p', { class: 'muted small', text: 'ចែករំលែកតំណនេះគ្រប់ទីកន្លែង៖ ធៀបការ QR code ក្រុមជជែក។ ដើម្បីឱ្យការឆ្លើយតបត្រូវនឹងបញ្ជីភ្ញៀវ សូមផ្ញើធៀបការផ្ទាល់ខ្លួនពីទំព័រភ្ញៀវ។' }),
+    bot.username && h('div', { class: 'form-section-title', text: 'ធៀបការក្នុង Telegram (Mini App)' }),
+    bot.appUrl &&
+      h(
+        'div',
+        null,
+        h('p', { class: 'small', text: 'ភ្ញៀវចុចប៊ូតុង «ធៀបការ» ក្បែរប្រអប់សរសេរសារក្នុងបូត ដើម្បីបើកធៀប ហើយឆ្លើយតបដោយបំពេញទម្រង់។ Telegram ស្គាល់ភ្ញៀវភ្លាម ដូច្នេះមិនចាំបាច់វាយលេខកូដទេ។ គណនីដែលភ្ជាប់ការជូនដំណឹង ឃើញសង្ខេបការឆ្លើយតបនៅខាងលើធៀប។' }),
+        h('div', { class: 'share-row' }, h('code', { class: 'link-text', text: bot.appUrl }), button('ចម្លង', () => copyText(bot.appUrl, 'បានចម្លងអាសយដ្ឋាន'), { small: true, iconName: 'copy' })),
+        h('p', { class: 'muted small', text: `ជាជម្រើស៖ នៅ @BotFather → Bot Settings → Configure Mini App សូមដាក់អាសយដ្ឋាននេះ។ បន្ទាប់មក តំណ t.me/${bot.username}?startapp=លេខកូដ បើក Mini App ផ្ទាល់ ជាមួយធៀបរបស់ភ្ញៀវម្នាក់ៗ។` }),
+      ),
+    bot.username && !bot.appUrl && h('p', { class: 'muted small', text: 'Mini App ដំណើរការតែពេលកម្មវិធីនៅលើ Cloudflare (https) ប៉ុណ្ណោះ។ សូមដំណើរការ npm run deploy។' }),
   );
 
   const command = `/admin ${d.adminLinkCode}`;

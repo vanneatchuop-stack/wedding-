@@ -187,6 +187,8 @@
     }
     form.addEventListener('change', sync);
     sync();
+    // Once something is typed, Telegram asks before closing, so a half-written reply is not lost.
+    form.addEventListener('input', () => tg('web_app_setup_closing_behavior', { need_confirmation: true }), { once: true });
 
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
@@ -208,6 +210,7 @@
       try {
         const next = await call('/api/app/rsvp', reply);
         justSaved = true;
+        tg('web_app_setup_closing_behavior', { need_confirmation: false });
         tg('web_app_trigger_haptic_feedback', { type: 'notification', notification_type: 'success' });
         kit.render(next);
         document.getElementById('rsvp')?.scrollIntoView({ block: 'start' });

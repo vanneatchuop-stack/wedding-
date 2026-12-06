@@ -767,6 +767,7 @@ export function createBot({ api, store, logger = console, envAdminIds = [], onQu
   /** The Mini App is served at /app on the bot's public https address; there is none locally. */
   function setOrigin(origin) {
     appUrl = /^https:\/\/[^/]+$/.test(origin || '') ? `${origin}/app` : '';
+    info.appUrl = appUrl; // shown in the dashboard's settings
   }
 
   /** What the Mini App shows this Telegram user: their invitation, their reply so far, and the form's choices. */
