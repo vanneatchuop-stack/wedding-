@@ -33,6 +33,7 @@ export const BUTTONS = {
   cancel: '✖️ បោះបង់',
   map: '🗺 បើកផែនទី',
   openApp: '💒 បើកធៀបការ', // opens the Mini App (the invitation with a reply form)
+  dashboard: '⚙️ បើកផ្ទាំងគ្រប់គ្រង', // the couple's dashboard inside Telegram
 };
 
 // The button beside the message box that opens the Mini App (keep it short).
@@ -235,8 +236,9 @@ export const contact = (st) =>
 
 export const myId = (id) => `លេខសម្គាល់ Telegram របស់អ្នកគឺ <code>${esc(id)}</code>`;
 export const notAdmin = 'ពាក្យបញ្ជានេះ សម្រាប់តែម្ចាស់កម្មវិធីប៉ុណ្ណោះ។';
-export const adminLinked =
-  '🔔 បានភ្ជាប់រួចរាល់! អ្នកនឹងទទួលសារនៅទីនេះ រាល់ពេលភ្ញៀវឆ្លើយតប។ ផ្ញើ /stats គ្រប់ពេល ដើម្បីមើលសង្ខេប។';
+export const adminLinked = (hasDashboard) =>
+  '🔔 បានភ្ជាប់រួចរាល់! អ្នកនឹងទទួលសារនៅទីនេះ រាល់ពេលភ្ញៀវឆ្លើយតប។ ផ្ញើ /stats គ្រប់ពេល ដើម្បីមើលសង្ខេប។' +
+  (hasDashboard ? '\n\n⚙️ អ្នកក៏អាចគ្រប់គ្រងអ្វីៗទាំងអស់ក្នុង Telegram ផងដែរ៖ ចុចប៊ូតុងខាងក្រោម ឬប៊ូតុង «ធៀបការ» ក្បែរប្រអប់សរសេរសារ។' : '');
 export const adminBadCode = 'លេខកូដមិនត្រឹមត្រូវទេ។ សូមចម្លងលេខកូដបច្ចុប្បន្ន ពីទំព័រ «ការកំណត់» ក្នុងផ្ទាំងគ្រប់គ្រង។';
 export const adminLocked = 'វាយលេខកូដខុសច្រើនដងពេក។ សូមព្យាយាមម្តងទៀត ក្នុងរយៈពេលមួយម៉ោង។';
 

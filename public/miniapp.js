@@ -257,12 +257,17 @@
     return form;
   }
 
-  // ---------- For the couple: replies so far, above the invitation ----------
+  // ---------- For the couple: replies so far, above the invitation, and their dashboard ----------
+
+  const DASHBOARD = window.WEDDING_DEMO ? 'index.html?tg=1' : '/app/dashboard'; // stays inside the Mini App
 
   function before(info, kit) {
     const s = info.app?.summary;
     if (!s) return null;
     const { h, km } = kit;
+    if (!document.getElementById('host-open')) {
+      document.getElementById('open-btn')?.after(h('a', { id: 'host-open', class: 'btn-host', href: DASHBOARD, text: '⚙️ ផ្ទាំងគ្រប់គ្រង' }));
+    }
     const tile = (label, value, sub) => h('div', null, h('dt', { text: label }), h('dd', null, value, sub && h('small', { text: sub })));
     return h(
       'section',
@@ -282,7 +287,7 @@
           h('h3', { class: 'host-sub', text: 'ការឆ្លើយតបចុងក្រោយ' }),
           h('ul', { class: 'host-recent' }, s.recent.map((g) => h('li', null, h('span', { text: g.name }), h('span', { class: 'muted', text: g.status === 'attending' ? `✅ ${km(g.partySize)} នាក់` : '💐 មិនមក' })))),
         ),
-      h('div', { class: 'actions' }, h('a', { class: 'btn btn-outline', href: `${window.location.origin}/`, target: '_blank', rel: 'noopener', text: '⚙️ បើកផ្ទាំងគ្រប់គ្រង' })),
+      h('div', { class: 'actions' }, h('a', { class: 'btn btn-maroon', href: DASHBOARD, text: '⚙️ បើកផ្ទាំងគ្រប់គ្រង' })),
     );
   }
 

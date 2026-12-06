@@ -221,6 +221,118 @@ function fmtRelative(iso) {
   return `${d.getDate()} ${KM_MONTHS[d.getMonth()]}`;
 }
 
+/* ---------- Inside Telegram: the Mini App opens this dashboard at /app/dashboard ---------- */
+
+const IN_TELEGRAM =
+  /^\/app\/dashboard\/?$/.test(window.location.pathname) || (Boolean(window.WEDDING_DEMO) && new URLSearchParams(window.location.search).has('tg'));
+const APP_HOME = window.WEDDING_DEMO ? 'miniapp.html?c=HOST' : '/app'; // the invitation in the Mini App
+const TOKEN_KEY = 'wedding-dash-token';
+const INIT_KEY = 'wedding-app-init'; // Telegram's sign-in data, as miniapp.js keeps it
+
+const tabStorage = {
+  get(key) {
+    try {
+      return sessionStorage.getItem(key) || '';
+    } catch {
+      return '';
+    }
+  },
+  set(key, value) {
+    try {
+      if (value) sessionStorage.setItem(key, value);
+      else sessionStorage.removeItem(key);
+    } catch {
+      /* storage blocked: this page keeps the session in memory only */
+    }
+  },
+};
+
+// Telegram Web shows Mini Apps in a frame, where cookies are blocked, so there the session travels in a header.
+let authToken = IN_TELEGRAM ? tabStorage.get(TOKEN_KEY) : '';
+let telegramNote = '';
+
+/** Send an event to the Telegram app (the same events Telegram's own script sends). */
+function tg(eventType, eventData = {}) {
+  try {
+    if (window.TelegramWebviewProxy?.postEvent) window.TelegramWebviewProxy.postEvent(eventType, JSON.stringify(eventData));
+    else if (window.parent !== window) window.parent.postMessage(JSON.stringify({ eventType, eventData }), 'https://web.telegram.org');
+  } catch {
+    /* not inside Telegram */
+  }
+}
+
+/** Open a link outside the Mini App: in Telegram for t.me links, in the browser for the rest. */
+function openOutside(url) {
+  const link = new URL(url, window.location.href);
+  if (link.hostname === 't.me') tg('web_app_open_tg_link', { path_full: link.pathname + link.search });
+  else tg('web_app_open_link', { url: link.href });
+}
+
+function setupTelegram() {
+  document.documentElement.classList.add('in-telegram');
+  // Telegram's back button returns to the invitation. Telegram calls receiveEvent (apps) or posts a message (web).
+  const handlers = { back_button_pressed: () => window.location.assign(APP_HOME) };
+  const receiveEvent = (eventType, eventData) => handlers[eventType]?.(eventData);
+  window.Telegram = { ...(window.Telegram || {}), WebView: { ...(window.Telegram?.WebView || {}), receiveEvent } };
+  window.TelegramGameProxy = { receiveEvent };
+  window.TelegramGameProxy_receiveEvent = receiveEvent;
+  window.addEventListener('message', (event) => {
+    if (event.source !== window.parent || typeof event.data !== 'string') return;
+    try {
+      const { eventType, eventData } = JSON.parse(event.data);
+      if (eventType) receiveEvent(eventType, eventData);
+    } catch {
+      /* not a Telegram event */
+    }
+  });
+  tg('web_app_ready');
+  tg('web_app_expand');
+  tg('web_app_setup_back_button', { is_visible: true });
+  const rgb = getComputedStyle(document.body).backgroundColor.match(/\d+/g);
+  if (rgb) {
+    const color = `#${rgb.slice(0, 3).map((n) => Number(n).toString(16).padStart(2, '0')).join('')}`;
+    tg('web_app_set_header_color', { color });
+    tg('web_app_set_background_color', { color });
+  }
+  document.addEventListener('click', (event) => {
+    const link = event.target.closest?.('a[target="_blank"]');
+    if (!link || !/^https?:$/.test(link.protocol)) return;
+    event.preventDefault();
+    openOutside(link.href);
+  });
+  $('.foot-actions').prepend(h('a', { class: 'btn btn-ghost btn-sm', href: APP_HOME, text: '← ធៀបការ' }));
+  const note = h('p', { class: 'login-note', id: 'telegram-note' });
+  $('#login-form h1').after(note);
+  $('#login-form').append(h('a', { class: 'btn btn-ghost btn-block', href: APP_HOME, text: '← ត្រឡប់ទៅធៀបការ' }));
+}
+
+/** The couple's Telegram account signs in by itself: Telegram vouches for it (see /api/app/session). */
+async function telegramSignIn() {
+  if (window.WEDDING_DEMO) return;
+  let initData = new URLSearchParams(window.location.hash.slice(1)).get('tgWebAppData') || '';
+  if (initData) {
+    // Telegram opened this page directly (the bot's button): keep its data, and give the address back to page names.
+    tabStorage.set(INIT_KEY, initData);
+    history.replaceState(null, '', `${window.location.pathname}${window.location.search}#overview`);
+  } else {
+    initData = tabStorage.get(INIT_KEY);
+  }
+  if (!initData) return;
+  try {
+    const res = await fetch('/api/app/session', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ initData }),
+    });
+    const payload = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(payload.error || `សំណើមិនបានសម្រេច (${res.status})`);
+    authToken = payload.token;
+    tabStorage.set(TOKEN_KEY, authToken);
+  } catch (err) {
+    telegramNote = err.message;
+  }
+}
+
 /* ---------- API, toast, clipboard ---------- */
 
 async function api(method, url, body) {
@@ -229,9 +341,14 @@ async function api(method, url, body) {
     options.headers['content-type'] = 'application/json';
     options.body = JSON.stringify(body);
   }
+  if (authToken) options.headers.authorization = `Bearer ${authToken}`;
   const res = await fetch(url, options);
   const payload = (res.headers.get('content-type') || '').includes('application/json') ? await res.json() : null;
   if (res.status === 401 && url !== '/api/login') {
+    if (authToken) {
+      authToken = '';
+      tabStorage.set(TOKEN_KEY, '');
+    }
     showLogin();
     throw new Error('សូមចូលម្តងទៀត។');
   }
@@ -967,6 +1084,7 @@ function pageGuests(d) {
 
 function exportCsv() {
   if (window.WEDDING_DEMO) return toast('ការទាញយក CSV ដំណើរការក្នុងកម្មវិធីពិត។');
+  if (IN_TELEGRAM) return downloadInBrowser('#guests');
   window.location.href = '/api/guests.csv';
 }
 
@@ -1606,7 +1724,7 @@ function pageSettings(d) {
   const adminCard = h(
     'section',
     { class: 'card' },
-    cardHead('ការជូនដំណឹង', 'ទទួលសារក្នុង Telegram រាល់ពេលភ្ញៀវឆ្លើយតប ឬកែប្រែការឆ្លើយតប'),
+    cardHead('ការជូនដំណឹង', 'ទទួលសារក្នុង Telegram រាល់ពេលភ្ញៀវឆ្លើយតប ហើយបើកផ្ទាំងគ្រប់គ្រងនេះក្នុង Telegram'),
     h(
       'ol',
       { class: 'steps' },
@@ -1614,6 +1732,7 @@ function pageSettings(d) {
       h('li', null, 'ផ្ញើសារនេះ៖ ', h('code', { text: command }), ' ', button('ចម្លង', () => copyText(command, 'បានចម្លង — សូមបិទភ្ជាប់ក្នុងការជជែកជាមួយបូត'), { small: true, iconName: 'copy' })),
     ),
     h('p', { class: 'muted small', text: 'លេខកូដនីមួយៗប្រើបានតែម្តង។ អ្នកទាំងពីរអាចភ្ជាប់គណនីរៀងៗខ្លួន ហើយអាចផ្ញើ /stats ដើម្បីមើលសង្ខេប។' }),
+    h('p', { class: 'small' }, statusNote('warning', 'គណនីដែលភ្ជាប់ អាចគ្រប់គ្រងអ្វីៗទាំងអស់នៅទីនេះក្នុង Telegram ដោយមិនបាច់វាយពាក្យសម្ងាត់។ សូមភ្ជាប់តែគណនីរបស់អ្នកទាំងពីរ។ ការដកគណនីចេញ បិទសិទ្ធិនោះភ្លាមៗ។')),
     d.admins.length
       ? h(
           'ul',
@@ -1672,7 +1791,14 @@ function pageSettings(d) {
 
 function downloadBackup() {
   if (window.WEDDING_DEMO) return toast('ការបម្រុងទុកដំណើរការក្នុងកម្មវិធីពិត។');
+  if (IN_TELEGRAM) return downloadInBrowser('#settings');
   window.location.href = '/api/backup';
+}
+
+/** Telegram cannot save files from a Mini App page, so downloads happen in the browser's dashboard. */
+function downloadInBrowser(page) {
+  openOutside(`${window.location.origin}/${page}`);
+  toast('សូមទាញយកពីផ្ទាំងគ្រប់គ្រងក្នុង browser ដែលទើបបើក។');
 }
 
 async function restoreBackup(file) {
@@ -1778,6 +1904,10 @@ function showLogin() {
   S.data = null;
   $('#app').hidden = true;
   $('#login').hidden = false;
+  if (IN_TELEGRAM) {
+    $('#telegram-note').textContent =
+      telegramNote || 'គណនី Telegram ដែលបានភ្ជាប់ដោយ /admin ចូលដោយខ្លួនឯង។ ឬចូលដោយពាក្យសម្ងាត់ខាងក្រោម។';
+  }
   $('#login-form').elements.password.focus();
 }
 
@@ -1813,7 +1943,11 @@ function wireChrome() {
     const form = event.target;
     const error = $('#login-error');
     try {
-      await api('POST', '/api/login', { password: form.elements.password.value });
+      const res = await api('POST', '/api/login', { password: form.elements.password.value, ...(IN_TELEGRAM ? { token: true } : {}) });
+      if (res?.token) {
+        authToken = res.token;
+        tabStorage.set(TOKEN_KEY, authToken);
+      }
       form.reset();
       error.hidden = true;
       await enterApp();
@@ -1826,7 +1960,13 @@ function wireChrome() {
     try {
       await api('POST', '/api/logout', {});
     } finally {
-      showLogin();
+      if (IN_TELEGRAM) {
+        authToken = '';
+        tabStorage.set(TOKEN_KEY, '');
+        window.location.assign(APP_HOME); // back to the invitation
+      } else {
+        showLogin();
+      }
     }
   });
   $('#theme-btn').addEventListener('click', () => {
@@ -1859,6 +1999,10 @@ function wireChrome() {
 async function boot() {
   applyTheme();
   wireChrome();
+  if (IN_TELEGRAM) {
+    setupTelegram();
+    if (!authToken) await telegramSignIn();
+  }
   try {
     const session = await api('GET', '/api/session');
     if (session.authenticated) return await enterApp();

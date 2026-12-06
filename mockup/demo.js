@@ -133,7 +133,7 @@
       ['broadcast', 'បានផ្ញើសារដល់ 5 នៃ 5 ការអញ្ជើញ', 2 * DAY],
       ['rsvp', 'លោក អ៊ឹង សុផល បានឆ្លើយតប៖ មកចូលរួម (4 នាក់)', 3 * DAY],
       ['guest', 'បានបន្ថែមភ្ញៀវ 6 នាក់ ទៅក្នុងបញ្ជី', 6 * DAY],
-      ['admin', 'ដារ៉ា នឹងទទួលការជូនដំណឹងតាម Telegram', 10 * DAY],
+      ['admin', 'ដារ៉ា បានភ្ជាប់ Telegram ជាម្ចាស់កម្មវិធី', 10 * DAY],
     ].map(([type, text, msAgo]) => ({ id: id(), type, text, at: ago(msAgo) })),
     admins: [{ chatId: 1001, name: 'ដារ៉ា', username: 'dara_example', linkedAt: ago(10 * DAY) }],
     adminLinkCode: code(),

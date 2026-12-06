@@ -119,6 +119,8 @@ export function createBot({ api, store, logger = console, envAdminIds = [], onQu
     is_persistent: true,
   });
   const appButton = () => (appUrl ? [{ text: T.BUTTONS.openApp, web_app: { url: appUrl } }] : null);
+  /** For the couple: the dashboard inside Telegram (when the Mini App is available). */
+  const dashboardMarkup = () => (appUrl ? { reply_markup: inline([[{ text: T.BUTTONS.dashboard, web_app: { url: `${appUrl}/dashboard` } }]]) } : {});
 
   function send(chatId, text, extra = {}) {
     return api.call('sendMessage', {
@@ -270,7 +272,7 @@ export function createBot({ api, store, logger = console, envAdminIds = [], onQu
       case 'admin':
         return linkAdmin(chatId, from, arg);
       case 'stats':
-        return isAdmin(chatId) ? send(chatId, T.stats(computeStats(data()))) : send(chatId, T.notAdmin);
+        return isAdmin(chatId) ? send(chatId, T.stats(computeStats(data())), dashboardMarkup()) : send(chatId, T.notAdmin);
       case 'myid':
         return send(chatId, T.myId(chatId));
       default:
@@ -757,9 +759,9 @@ export function createBot({ api, store, logger = console, envAdminIds = [], onQu
       db.admins.push({ chatId, name: fullName(from), username: from.username || '', linkedAt: new Date().toISOString() });
     }
     db.adminLinkCode = randomCode(8); // one-time code
-    addActivity(db, 'admin', `${fullName(from) || 'អ្នកប្រើម្នាក់'} នឹងទទួលការជូនដំណឹងតាម Telegram`);
+    addActivity(db, 'admin', `${fullName(from) || 'អ្នកប្រើម្នាក់'} បានភ្ជាប់ Telegram ជាម្ចាស់កម្មវិធី`);
     store.save();
-    return send(chatId, T.adminLinked);
+    return send(chatId, T.adminLinked(Boolean(appUrl)), dashboardMarkup());
   }
 
   // ---------- Mini App: the invitation with a reply form, inside Telegram ----------
@@ -857,6 +859,9 @@ export function createBot({ api, store, logger = console, envAdminIds = [], onQu
   const webApp = {
     /** Telegram's signed init data → { user, startParam }, or null when it is not genuine or too old. */
     verify: (initData) => api.checkWebAppData?.(initData) || null,
+
+    /** The couple: accounts linked with /admin (or listed in ADMIN_TELEGRAM_IDS) may open the dashboard. */
+    isAdmin: (telegramId) => isAdmin(telegramId),
 
     /** The Mini App opens. A code (typed, or a t.me/…?startapp=CODE link) connects the guest's invitation first. */
     open(user, code = '') {

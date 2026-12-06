@@ -426,3 +426,17 @@ test('on an https address the bot offers the Mini App; locally it does not', asy
   buttons = sent().at(-1).params.reply_markup.inline_keyboard.flat();
   assert.ok(!buttons.some((b) => b.web_app), 'Telegram opens Mini Apps over https only');
 });
+
+test('the couple gets a dashboard button after linking, when the Mini App is available', async () => {
+  const { store, bot, say, sent } = setup();
+  bot.setOrigin('https://wedding.example');
+  const admin = { id: 500, first_name: 'Alex' };
+  await say(`/admin ${store.data.adminLinkCode}`, admin);
+  const linked = sent(500).at(-1).params;
+  assert.match(linked.text, /គ្រប់គ្រងអ្វីៗទាំងអស់ក្នុង Telegram/);
+  assert.deepEqual(linked.reply_markup.inline_keyboard, [[{ text: BUTTONS.dashboard, web_app: { url: 'https://wedding.example/app/dashboard' } }]]);
+  await say('/stats', admin);
+  assert.equal(sent(500).at(-1).params.reply_markup.inline_keyboard[0][0].web_app.url, 'https://wedding.example/app/dashboard');
+  assert.equal(bot.webApp.isAdmin(500), true);
+  assert.equal(bot.webApp.isAdmin(111), false);
+});

@@ -2,7 +2,8 @@
  * Cloudflare Workers entry point.
  *  - The dashboard files in ./public are served by Workers Static Assets.
  *  - /i and /i/CODE are the guests' web invitation (invite.html with this wedding's link preview).
- *  - /app is the Telegram Mini App (miniapp.html), which Telegram Web may show in a frame.
+ *  - /app is the Telegram Mini App (miniapp.html), and /app/dashboard the couple's dashboard inside it;
+ *    Telegram Web may show both in a frame.
  *  - /api/* and the Telegram webhook go to a single Durable Object, which owns all wedding data
  *    (so every RSVP and dashboard edit is applied in order, with nothing lost).
  * Secrets: BOT_TOKEN and ADMIN_PASSWORD (set them with `npm run deploy` or `wrangler secret put`).
@@ -18,6 +19,7 @@ import { TelegramApi } from './telegram.js';
 
 const WEBHOOK_PATH = '/telegram/webhook';
 const APP_PATH = /^\/app\/?$/;
+const APP_DASHBOARD_PATH = /^\/app\/dashboard\/?$/;
 
 function safeEqual(a, b) {
   const x = Buffer.from(String(a));
@@ -46,9 +48,9 @@ async function invitePage(request, env, code) {
   });
 }
 
-/** The Mini App page, with headers that let Telegram Web (and only it) frame it. */
-async function miniAppPage(request, env) {
-  const page = await env.ASSETS.fetch(new Request(new URL('/miniapp', request.url))); // miniapp.html
+/** A Mini App page (the invitation, or the couple's dashboard), with headers that let Telegram Web frame it. */
+async function miniAppPage(request, env, asset) {
+  const page = await env.ASSETS.fetch(new Request(new URL(asset, request.url))); // miniapp.html or index.html
   if (!page.ok) return page;
   return new Response(request.method === 'HEAD' ? null : page.body, {
     headers: { ...MINIAPP_HEADERS, 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' },
@@ -61,7 +63,8 @@ export default {
     const isRead = request.method === 'GET' || request.method === 'HEAD';
     const invite = isRead && INVITE_PATH.exec(pathname);
     if (invite) return invitePage(request, env, invite[1] || '');
-    if (isRead && APP_PATH.test(pathname)) return miniAppPage(request, env);
+    if (isRead && APP_PATH.test(pathname)) return miniAppPage(request, env, '/miniapp');
+    if (isRead && APP_DASHBOARD_PATH.test(pathname)) return miniAppPage(request, env, '/');
     const isWebhook = pathname === WEBHOOK_PATH;
     if (!isWebhook && !pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
 

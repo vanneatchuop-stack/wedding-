@@ -53,9 +53,10 @@ export function createServer({ store, bot = null, password, publicDir, secureCoo
       res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': type, 'Cache-Control': 'no-cache' });
       return res.end(body);
     }
-    if (isRead && /^\/app\/?$/.test(url.pathname)) {
-      // The Telegram Mini App. (Telegram opens Mini Apps over https only, so locally it is for testing.)
-      const body = await fs.readFile(path.join(publicDir, 'miniapp.html'));
+    const miniApp = isRead && /^\/app(\/dashboard)?\/?$/.exec(url.pathname);
+    if (miniApp) {
+      // The Telegram Mini App and the dashboard inside it. (Telegram opens Mini Apps over https only.)
+      const body = await fs.readFile(path.join(publicDir, miniApp[1] ? 'index.html' : 'miniapp.html'));
       res.writeHead(200, { ...MINIAPP_HEADERS, 'Content-Type': HTML, 'Cache-Control': 'no-cache' });
       return res.end(body);
     }

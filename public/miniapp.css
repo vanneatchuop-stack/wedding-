@@ -25,7 +25,12 @@ textarea.input { resize: vertical; }
 .btn-block { width: 100%; }
 .btn:disabled { opacity: 0.65; cursor: progress; }
 
-/* The couple's summary (shown only to Telegram accounts linked with /admin). */
+/* The couple's summary and dashboard button (shown only to Telegram accounts linked with /admin). */
+.btn-host {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 4px 22px; border-radius: 999px;
+  color: #f3e1b4; border: 1px solid rgba(243, 225, 180, 0.6); text-decoration: none; font-weight: 600;
+}
+.btn-host:hover { background: rgba(243, 225, 180, 0.12); }
 .host-card {
   margin: 0 0 16px; padding: 18px 16px; border-radius: 20px; text-align: center;
   background: var(--paper); border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(74, 18, 32, 0.1);
