@@ -1540,6 +1540,145 @@ function pageSchedule(d) {
   };
 }
 
+/* ---------- Photos, gift QR codes, music (Settings) ---------- */
+
+function dressColorsEditor(colors) {
+  const list = h('div', { class: 'color-list' });
+  const add = button('+ បន្ថែមពណ៌', () => addColor('#c9a45c'), { small: true });
+  function addColor(value) {
+    if (list.children.length >= 6) return;
+    const remove = iconButton('x', 'ដកពណ៌នេះចេញ', () => {
+      row.remove();
+      add.hidden = false;
+    });
+    const row = h('span', { class: 'color-item' }, h('input', { type: 'color', name: 'dressColor', value, 'aria-label': 'ពណ៌សម្លៀកបំពាក់' }), remove);
+    list.append(row);
+    add.hidden = list.children.length >= 6;
+  }
+  colors.forEach(addColor);
+  return h('div', { class: 'row-wrap' }, list, add);
+}
+
+/** Photos are made smaller in the browser before upload (quicker for guests to load). */
+function shrinkImage(file, maxSide, type = 'image/jpeg') {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+      const canvas = h('canvas');
+      canvas.width = Math.round(img.naturalWidth * scale);
+      canvas.height = Math.round(img.naturalHeight * scale);
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      resolve(canvas.toDataURL(type, 0.85));
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('មិនអាចអានរូបភាពនេះបានទេ'));
+    };
+    img.src = url;
+  });
+}
+
+const readDataUrl = (file) =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error('មិនអាចអានឯកសារនេះបានទេ'));
+    reader.readAsDataURL(file);
+  });
+
+async function uploadMedia(slot, file) {
+  let dataUrl;
+  if (slot === 'music') {
+    if (file.size > 8_000_000) throw new Error('ឯកសារតន្ត្រីធំពេក (យ៉ាងច្រើន 8 MB)');
+    dataUrl = await readDataUrl(file);
+  } else if (slot === 'giftKhr' || slot === 'giftUsd') {
+    // QR codes must stay sharp: send them as they are unless they are very large.
+    dataUrl = file.size <= 1_500_000 ? await readDataUrl(file) : await shrinkImage(file, 1400, 'image/png');
+  } else {
+    dataUrl = await shrinkImage(file, slot === 'cover' ? 1800 : 1600);
+  }
+  return api('POST', `/api/media/${slot}`, { dataUrl });
+}
+
+function mediaUrl(item) {
+  return item ? (item.url || `/media/${item.id}`) : '';
+}
+
+function mediaCard(d) {
+  const media = d.media || { gallery: [] };
+  const pick = (slot, { multiple = false, accept = 'image/*' } = {}) => {
+    const fileInput = h('input', { type: 'file', accept, multiple, hidden: true });
+    fileInput.addEventListener('change', async () => {
+      const files = [...fileInput.files];
+      fileInput.value = '';
+      if (!files.length) return;
+      toast('កំពុងបង្ហោះ…');
+      try {
+        for (const file of files) await uploadMedia(slot, file);
+        toast('បានបង្ហោះ');
+      } catch (err) {
+        toast(err.message, true);
+      }
+      await load();
+    });
+    return fileInput;
+  };
+  const remove = (slot, item, label) =>
+    iconButton('trash', `លុប ${label}`, async () => {
+      if (!(await ask(`លុប ${label}?`, { ok: 'លុប', danger: true }))) return;
+      try {
+        await api('DELETE', `/api/media/${slot}/${item.id}`);
+        toast('បានលុប');
+        await load();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    });
+  const chooser = (slot, label, options) => {
+    const input = pick(slot, options);
+    return [input, button(media[slot] ? `ប្តូរ${label}` : `ជ្រើស${label}…`, () => input.click(), { small: true, iconName: 'plus' })];
+  };
+  const single = (slot, title, label, hint) =>
+    h(
+      'div',
+      { class: 'media-row' },
+      h('div', { class: 'media-thumb' }, media[slot] ? h('img', { src: mediaUrl(media[slot]), alt: '' }) : h('span', { class: 'muted small', text: 'មិនទាន់មាន' })),
+      h('div', { class: 'grow' }, h('strong', { text: title }), h('div', { class: 'cell-sub', text: hint }), h('div', { class: 'row-wrap' }, chooser(slot, label), media[slot] && remove(slot, media[slot], title))),
+    );
+  const galleryInput = pick('gallery', { multiple: true });
+  return h(
+    'section',
+    { class: 'card' },
+    cardHead('រូបភាព តន្ត្រី និង QR ចំណងដៃ', 'បង្ហាញលើធៀបការ'),
+    single('cover', 'រូបគម្របធៀប', 'រូប', 'រូបគូស្នេហ៍ពេញអេក្រង់ នៅលើគម្របធៀប (រូបបញ្ឈរល្អបំផុត)'),
+    h(
+      'div',
+      { class: 'media-block' },
+      h('strong', { text: `កម្រងរូបភាព (${media.gallery.length}/12)` }),
+      media.gallery.length
+        ? h('div', { class: 'media-grid' }, media.gallery.map((item, i) => h('div', { class: 'media-thumb' }, h('img', { src: mediaUrl(item), alt: `រូបទី${i + 1}` }), remove('gallery', item, `រូបទី${i + 1}`))))
+        : h('div', { class: 'cell-sub', text: 'មិនទាន់មានរូបភាព។ អាចជ្រើសច្រើនសន្លឹកក្នុងពេលតែមួយ។' }),
+      media.gallery.length < 12 && h('div', null, galleryInput, button('បន្ថែមរូបភាព…', () => galleryInput.click(), { small: true, iconName: 'plus' })),
+    ),
+    single('giftKhr', 'QR ចំណងដៃ ប្រាក់រៀល (៛)', 'QR', 'QR ABA / KHQR ជាប្រាក់រៀល'),
+    single('giftUsd', 'QR ចំណងដៃ ប្រាក់ដុល្លារ ($)', 'QR', 'QR ABA / KHQR ជាប្រាក់ដុល្លារ'),
+    h(
+      'div',
+      { class: 'media-block' },
+      h('strong', { text: 'តន្ត្រី' }),
+      h('div', { class: 'cell-sub', text: 'ចាក់ពេលភ្ញៀវចុច «បើកធៀប» ហើយភ្ញៀវអាចផ្អាកបាន។ MP3 ឬ M4A យ៉ាងច្រើន 8 MB។' }),
+      media.music && h('audio', { src: mediaUrl(media.music), controls: true, preload: 'none', class: 'media-audio' }),
+      h('div', { class: 'row-wrap' }, chooser('music', 'តន្ត្រី', { accept: 'audio/mpeg,audio/mp4,audio/aac,audio/ogg,.mp3,.m4a' }), media.music && remove('music', media.music, 'តន្ត្រី')),
+    ),
+  );
+}
+
 /* ---------- Page: Settings ---------- */
 
 function pageSettings(d) {
@@ -1557,6 +1696,8 @@ function pageSettings(d) {
         v.sides = [v.side0, v.side1];
         delete v.side0;
         delete v.side1;
+        v.dressColors = [...event.target.querySelectorAll('input[name="dressColor"]')].map((el) => el.value);
+        delete v.dressColor;
         await saveSettings(v);
       },
     },
@@ -1569,6 +1710,8 @@ function pageSettings(d) {
       field('ម៉ោងកម្មវិធី', input({ name: 'ceremonyTime', type: 'time', value: st.ceremonyTime }), { hint: 'ម៉ោងដែលបង្ហាញលើធៀបការ' }),
       field('ឈ្មោះទីកន្លែង', input({ name: 'venueName', value: st.venueName, maxlength: 120, placeholder: 'ឧ. ភោជនីយដ្ឋាន…' })),
       field('សម្លៀកបំពាក់', input({ name: 'dressCode', value: st.dressCode, maxlength: 200, placeholder: 'ឧ. ពណ៌ស និងមាស' })),
+      field('ថ្ងៃតាមច័ន្ទគតិ', input({ name: 'lunarDate', value: st.lunarDate || '', maxlength: 200, placeholder: 'ឧ. ថ្ងៃសៅរ៍ ១១កើត ខែផល្គុន ឆ្នាំមមែ សប្តស័ក ព.ស. ២៥៧០' }), { span: true, hint: 'បង្ហាញនៅក្រោមថ្ងៃរៀបការ លើធៀបការ។' }),
+      field('ពណ៌សម្លៀកបំពាក់', dressColorsEditor(st.dressColors || []), { span: true, hint: 'រហូតដល់ ៦ ពណ៌ បង្ហាញជារង្វង់ពណ៌ លើធៀបការ។' }),
       field('អាសយដ្ឋាន', textarea({ name: 'venueAddress', value: st.venueAddress, rows: 2 }), { span: true }),
       field('តំណផែនទី', input({ name: 'mapUrl', type: 'url', value: st.mapUrl, placeholder: 'https://maps.app.goo.gl/…' }), { span: true, hint: 'មិនចាំបាច់។ បើគ្មាន ភ្ញៀវនឹងទទួលបានការស្វែងរកអាសយដ្ឋានក្នុង Google Maps។' }),
       field('រយៈទទឹង (Latitude)', input({ name: 'latitude', type: 'number', step: 'any', value: st.latitude ?? '' }), { hint: 'មិនចាំបាច់៖ ផ្ញើទីតាំងលើផែនទី ក្នុង Telegram' }),
@@ -1674,7 +1817,7 @@ function pageSettings(d) {
     h('p', { class: 'muted small', text: 'ការស្តារនឹងជំនួសភ្ញៀវ ផែនការ និងការកំណត់ទាំងអស់ ដោយទិន្នន័យក្នុងឯកសារ។' }),
   );
 
-  return { body: h('div', { class: 'settings-grid' }, form, h('div', { class: 'content' }, botCard, adminCard, backupCard)) };
+  return { body: h('div', { class: 'settings-grid' }, form, h('div', { class: 'content' }, mediaCard(d), botCard, adminCard, backupCard)) };
 }
 
 function downloadBackup() {

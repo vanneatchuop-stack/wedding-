@@ -85,6 +85,8 @@ export function mapLink(settings) {
   return query ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}` : '';
 }
 
+const mediaUrl = (item) => (item ? `/media/${item.id}` : '');
+
 /**
  * What the web invitation (ធៀបការ) shows: the public wedding details, plus the guest's own name and
  * reply when the link carries their invite code. Nothing private (phones, notes, other guests).
@@ -109,6 +111,11 @@ export function inviteInfo(data, code, botUsername) {
     rsvpDeadline: st.rsvpDeadline,
     rsvpLink: botUsername ? `https://t.me/${botUsername}${guest ? `?start=${guest.inviteCode}` : ''}` : '',
     guest: guest ? { name: guest.name, status: guest.status, partySize: guest.partySize } : null,
+    lunarDate: st.lunarDate || '',
+    dressColors: st.dressColors || [],
+    photos: { cover: mediaUrl(data.media?.cover), gallery: (data.media?.gallery || []).map(mediaUrl) },
+    gift: { khr: mediaUrl(data.media?.giftKhr), usd: mediaUrl(data.media?.giftUsd) },
+    music: mediaUrl(data.media?.music),
   };
 }
 

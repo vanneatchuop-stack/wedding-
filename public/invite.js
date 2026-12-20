@@ -217,12 +217,126 @@
     return section('ការឆ្លើយតប', body);
   }
 
+  // ---------- Photos, dress colours, gift QR codes, music ----------
+
+  function galleryBlock(info) {
+    const photos = info.photos?.gallery || [];
+    if (!photos.length) return null;
+    return section(
+      'កម្រងរូបភាពរបស់យើង',
+      h(
+        'div',
+        { class: 'gallery' },
+        photos.map((src, i) => {
+          const btn = h('button', { type: 'button', class: 'gallery-item', 'aria-label': `មើលរូបភាពទី${km(i + 1)}` }, h('img', { src, alt: '', loading: 'lazy', decoding: 'async' }));
+          btn.addEventListener('click', () => openPhoto(photos, i));
+          return btn;
+        }),
+      ),
+    );
+  }
+
+  /** A photo full screen; tap the sides or use the arrow keys for the next one, Esc or ✕ to close. */
+  function openPhoto(photos, start) {
+    let i = start;
+    const img = h('img', { alt: '' });
+    const show = () => {
+      img.src = photos[i];
+      count.textContent = `${km(i + 1)} / ${km(photos.length)}`;
+    };
+    const count = h('span', { class: 'lightbox-count' });
+    const close = h('button', { type: 'button', class: 'lightbox-close', 'aria-label': 'បិទ', text: '✕' });
+    const prev = h('button', { type: 'button', class: 'lightbox-nav prev', 'aria-label': 'រូបមុន', text: '‹' });
+    const next = h('button', { type: 'button', class: 'lightbox-nav next', 'aria-label': 'រូបបន្ទាប់', text: '›' });
+    const box = h('div', { class: 'lightbox', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'រូបភាព' }, img, count, close, photos.length > 1 && prev, photos.length > 1 && next);
+    const step = (d) => {
+      i = (i + d + photos.length) % photos.length;
+      show();
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') done();
+      else if (e.key === 'ArrowLeft') step(-1);
+      else if (e.key === 'ArrowRight') step(1);
+    };
+    const done = () => {
+      document.removeEventListener('keydown', onKey);
+      box.remove();
+    };
+    close.addEventListener('click', done);
+    prev.addEventListener('click', () => step(-1));
+    next.addEventListener('click', () => step(1));
+    box.addEventListener('click', (e) => e.target === box && done());
+    document.addEventListener('keydown', onKey);
+    show();
+    document.body.append(box);
+    close.focus();
+  }
+
+  function dressBlock(info) {
+    const colors = info.dressColors || [];
+    if (!info.dressCode && !colors.length) return null;
+    return section(
+      'ពណ៌សម្លៀកបំពាក់',
+      colors.length > 0 && h('div', { class: 'swatches', role: 'list' }, colors.map((c) => { const sw = h('span', { class: 'swatch', role: 'listitem', title: c, 'aria-label': `ពណ៌ ${c}` }); sw.style.background = c; return sw; })),
+      info.dressCode && h('p', { class: 'pre', text: info.dressCode }),
+    );
+  }
+
+  function giftBlock(info) {
+    const codes = [info.gift?.khr && { key: 'khr', label: '៛ ប្រាក់រៀល', src: info.gift.khr }, info.gift?.usd && { key: 'usd', label: '$ ប្រាក់ដុល្លារ', src: info.gift.usd }].filter(Boolean);
+    if (!codes.length && !info.giftNote) return null;
+    if (!codes.length) return section('ចំណងដៃ', h('p', { class: 'pre', text: info.giftNote }));
+    const img = h('img', { class: 'gift-qr', alt: 'QR សម្រាប់ជូនចំណងដៃ' });
+    const download = h('a', { class: 'btn btn-outline', text: '⬇️ ទាញយក QR' });
+    const tabs = codes.map((c) => h('button', { type: 'button', class: 'gift-tab', role: 'tab', text: c.label }));
+    const choose = (n) => {
+      img.src = codes[n].src;
+      download.href = codes[n].src;
+      download.setAttribute('download', `QR-ចំណងដៃ-${codes[n].key}`);
+      tabs.forEach((t, j) => t.setAttribute('aria-selected', String(j === n)));
+    };
+    tabs.forEach((t, n) => t.addEventListener('click', () => choose(n)));
+    choose(0);
+    return section(
+      'ចំណងដៃ',
+      codes.length > 1 && h('div', { class: 'gift-tabs', role: 'tablist', 'aria-label': 'រូបិយប័ណ្ណ' }, tabs),
+      h('div', { class: 'gift-card' }, img, h('p', { class: 'muted small', text: 'សូមស្កេនដោយកម្មវិធីធនាគារ (KHQR) ដើម្បីជូនចំណងដៃ' })),
+      info.giftNote && h('p', { class: 'pre small', text: info.giftNote }),
+      h('div', { class: 'actions' }, download),
+    );
+  }
+
+  /** Background music: starts when the guest opens the invitation (a tap, so browsers allow it), with a pause button. */
+  let music = null;
+  function setupMusic(info) {
+    if (!info.music || music) return;
+    const audio = h('audio', { src: info.music, loop: true, preload: 'none' });
+    const btn = h('button', { type: 'button', class: 'music-btn', hidden: true });
+    const label = () => {
+      const playing = !audio.paused;
+      btn.textContent = playing ? '❚❚' : '♪';
+      btn.setAttribute('aria-label', playing ? 'ផ្អាកតន្ត្រី' : 'ចាក់តន្ត្រី');
+      btn.classList.toggle('playing', playing);
+    };
+    audio.addEventListener('play', label);
+    audio.addEventListener('pause', label);
+    btn.addEventListener('click', () => (audio.paused ? audio.play().catch(() => {}) : audio.pause()));
+    label();
+    document.body.append(audio, btn);
+    music = { audio, btn };
+  }
+
   function render(info) {
     const names = splitNames(info.coupleNames);
     const guestName = info.guest?.name || 'ភ្ញៀវកិត្តិយស';
     document.title = info.coupleNames ? `សិរីមង្គលអាពាហ៍ពិពាហ៍ ${names.filter(Boolean).join(' ♥ ')}` : 'សិរីមង្គលអាពាហ៍ពិពាហ៍';
 
     namesInto($('#cover-names'), names);
+    if (info.photos?.cover) {
+      $('#cover').classList.add('has-photo');
+      $('#cover').style.backgroundImage = `linear-gradient(180deg, rgba(40, 8, 16, 0.25) 0%, rgba(40, 8, 16, 0.55) 55%, rgba(30, 6, 12, 0.85) 100%), url("${info.photos.cover}")`;
+    }
+    setupMusic(info);
     $('#cover-date').textContent = formalDate(info.weddingDate);
     $('#cover-guest').textContent = guestName;
 
@@ -235,15 +349,17 @@
         ornament(),
         heroNames,
         info.weddingDate && h('p', { class: 'date-formal', text: formalDate(info.weddingDate) }),
+        info.lunarDate && h('p', { class: 'muted small', text: info.lunarDate }),
         info.ceremonyTime && h('p', { class: 'muted', text: `វេលាម៉ោង ${shortTime(info.ceremonyTime)}` }),
         info.venueName && h('p', { class: 'muted small', text: info.venueName }),
       ),
       section(null, h('p', { class: 'greeting' }, 'សូមគោរពអញ្ជើញ', h('strong', { text: guestName })), h('p', { class: 'invite-text', text: info.inviteText || DEFAULT_INVITE_TEXT })),
       countdownBlock(info),
+      galleryBlock(info),
       programBlock(info),
       locationBlock(info),
-      info.dressCode && section('សម្លៀកបំពាក់', h('p', { class: 'pre', text: info.dressCode })),
-      info.giftNote && section('ចំណងដៃ', h('p', { class: 'pre', text: info.giftNote })),
+      dressBlock(info),
+      giftBlock(info),
       info.extraInfo && section('ព័ត៌មានបន្ថែម', h('p', { class: 'pre', text: info.extraInfo })),
       rsvpBlock(info),
       info.contactInfo && info.rsvpOpen && info.rsvpLink && section('ទំនាក់ទំនង', h('p', { class: 'pre', text: info.contactInfo })),
@@ -260,6 +376,10 @@
     cover.classList.add('opened');
     document.body.classList.remove('is-covered');
     page.classList.add('reveal');
+    if (music) {
+      music.btn.hidden = false;
+      music.audio.play().catch(() => {}); // a tap just happened, so the browser allows sound
+    }
     const done = () => {
       cover.hidden = true;
       page.focus({ preventScroll: true });

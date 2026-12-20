@@ -43,7 +43,16 @@
   const yes = (hoursAgo, fields) => ({ status: 'attending', respondedAt: ago(hoursAgo * HOUR), updatedAt: ago(hoursAgo * HOUR), telegramId: chatId(), ...fields });
   const no = (hoursAgo, fields) => ({ status: 'declined', partySize: 0, respondedAt: ago(hoursAgo * HOUR), updatedAt: ago(hoursAgo * HOUR), telegramId: chatId(), ...fields });
 
+  // Sample pictures and gift QR codes (samples/): drawings in place of the couple's photos.
+  const sample = (file, type = 'image/svg+xml') => ({ id: id(), type, url: `samples/${file}` });
   const db = {
+    media: {
+      cover: sample('cover.svg'),
+      gallery: [1, 2, 3, 4, 5, 6].map((n) => sample(`photo-${n}.svg`)),
+      giftKhr: sample('gift-khr.svg'),
+      giftUsd: sample('gift-usd.svg'),
+      music: null,
+    },
     settings: {
       coupleNames: 'សុខ ដារ៉ា & ចាន់ សុភា',
       weddingDate: '2027-02-27', // the couple's real two-day program (26–27 Feb 2027); names stay samples
@@ -54,6 +63,8 @@
       latitude: null,
       longitude: null,
       dressCode: 'សម្លៀកបំពាក់ប្រពៃណីខ្មែរ ឬសម្លៀកបំពាក់ផ្លូវការ',
+      dressColors: ['#7a2335', '#c9a45c', '#f3e9d8'],
+      lunarDate: 'ថ្ងៃសៅរ៍ ៧រោច ខែផល្គុន ឆ្នាំមមី (គំរូ)',
       giftNote: 'វត្តមានរបស់លោកអ្នក គឺជាកាដូដ៏មានតម្លៃបំផុតសម្រាប់យើងខ្ញុំ។',
       contactInfo: 'ព័ត៌មានបន្ថែម សូមទាក់ទង ដារ៉ា៖ ០១២ ៣៤៥ ៦៧៨',
       extraInfo: 'មានចំណតរថយន្តដោយឥតគិតថ្លៃ នៅមុខសាល។',
@@ -205,6 +216,7 @@
 
   const BOT = { status: 'online', username: 'your_wedding_bot', name: 'បូតមង្គលការ', error: null };
   const state = () => ({ ...db, timeframes: TIMEFRAMES, audiences: AUDIENCES, stats: stats(), bot: BOT });
+  const mediaUrl = (item) => (item ? item.url : '');
 
   /** What GET /api/invite[/CODE] returns (src/model.js inviteInfo). */
   function inviteInfo(rawCode) {
@@ -229,6 +241,11 @@
       rsvpDeadline: st.rsvpDeadline,
       rsvpLink: `https://t.me/${BOT.username}${g ? `?start=${g.inviteCode}` : ''}`,
       guest: g ? { name: g.name, status: g.status, partySize: g.partySize } : null,
+      lunarDate: st.lunarDate || '',
+      dressColors: st.dressColors || [],
+      photos: { cover: mediaUrl(db.media.cover), gallery: db.media.gallery.map(mediaUrl) },
+      gift: { khr: mediaUrl(db.media.giftKhr), usd: mediaUrl(db.media.giftUsd) },
+      music: mediaUrl(db.media.music),
     };
   }
 
@@ -366,6 +383,19 @@
         items.splice(items.indexOf(item), 1);
         return reply({ ok: true });
       }
+    }
+    if ((m = path.match(/^\/api\/media\/(\w+)$/)) && method === 'POST') {
+      // Kept in this page only, like every other change in the mockup.
+      if (m[1] === 'music') return reply({ error: 'ការបង្ហោះតន្ត្រីដំណើរការក្នុងកម្មវិធីពិត។' }, 400);
+      const item = { id: id(), type: 'image', url: body.dataUrl };
+      if (m[1] === 'gallery') db.media.gallery.push(item);
+      else db.media[m[1]] = item;
+      return reply(db.media);
+    }
+    if ((m = path.match(/^\/api\/media\/(\w+)\/([^/]+)$/)) && method === 'DELETE') {
+      if (m[1] === 'gallery') db.media.gallery = db.media.gallery.filter((x) => x.id !== m[2]);
+      else db.media[m[1]] = null;
+      return reply(db.media);
     }
     if (path === '/api/restore') return reply({ error: 'ការស្តារទិន្នន័យដំណើរការក្នុងកម្មវិធីពិត។' }, 400);
     return missing();

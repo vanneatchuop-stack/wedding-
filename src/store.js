@@ -13,6 +13,32 @@ export class Store {
     this.logger = logger;
     this.data = null;
     this.timer = null;
+    this.memoryMedia = new Map(); // tests (no file)
+  }
+
+  // Photos, QR codes and music are kept as files in a media/ folder beside the data file.
+  mediaPath(id) {
+    return path.join(path.dirname(this.file), 'media', id.replace(/[^\w-]/g, ''));
+  }
+
+  async putMedia(id, bytes) {
+    if (!this.file) return void this.memoryMedia.set(id, bytes);
+    await fs.promises.mkdir(path.dirname(this.mediaPath(id)), { recursive: true });
+    await fs.promises.writeFile(this.mediaPath(id), bytes);
+  }
+
+  async getMedia(id) {
+    if (!this.file) return this.memoryMedia.get(id) || null;
+    try {
+      return new Uint8Array(await fs.promises.readFile(this.mediaPath(id)));
+    } catch {
+      return null;
+    }
+  }
+
+  async deleteMedia(id) {
+    if (!this.file) return void this.memoryMedia.delete(id);
+    await fs.promises.rm(this.mediaPath(id), { force: true });
   }
 
   load() {

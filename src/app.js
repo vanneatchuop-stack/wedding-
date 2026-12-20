@@ -3,6 +3,7 @@
  * Cloudflare Worker (worker.js) both pass requests in as plain objects and send back what
  * handle() returns.
  */
+import { Buffer } from 'node:buffer';
 import crypto from 'node:crypto';
 import {
   AUDIENCES,
@@ -18,7 +19,7 @@ import {
   inviteLink,
   uniqueInviteCode,
 } from './model.js';
-import { TIMEFRAMES, migrateData } from './defaults.js';
+import { MEDIA_SLOTS, TIMEFRAMES, migrateData } from './defaults.js';
 import {
   clampInt,
   cleanText,
@@ -34,7 +35,7 @@ import {
 
 const SESSION_MS = 7 * 24 * 3600 * 1000;
 const COOKIE = 'wsid';
-export const MAX_BODY_BYTES = 5_000_000;
+export const MAX_BODY_BYTES = 12_000_000; // room for a song (8 MB) sent as base64
 
 export const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
@@ -149,6 +150,12 @@ function settingsFields(b) {
   text('venueName', 120);
   text('venueAddress', 300, true);
   text('dressCode', 200);
+  text('lunarDate', 200);
+  if ('dressColors' in b) {
+    const colors = (Array.isArray(b.dressColors) ? b.dressColors : []).map((c) => String(c).trim().toLowerCase());
+    if (colors.some((c) => !/^#[0-9a-f]{6}$/.test(c))) fail(400, 'ពណ៌សម្លៀកបំពាក់មិនត្រឹមត្រូវ');
+    out.dressColors = [...new Set(colors)].slice(0, 6);
+  }
   text('giftNote', 500, true);
   text('contactInfo', 500, true);
   text('extraInfo', 1000, true);
@@ -345,6 +352,7 @@ export function createApp({ store, bot = null, password, secureCookies = false, 
       audiences: AUDIENCES,
       stats: computeStats(d),
       bot: botInfo(),
+      media: d.media,
     });
   });
 
@@ -478,6 +486,68 @@ export function createApp({ store, bot = null, password, secureCookies = false, 
     auth: false,
   });
 
+  // ----- Photos, gift QR codes and music for the invitation -----
+
+  const MEDIA_RULES = {
+    image: { types: ['image/jpeg', 'image/png', 'image/webp'], max: 3_000_000 },
+    music: { types: ['audio/mpeg', 'audio/mp4', 'audio/aac', 'audio/ogg', 'audio/x-m4a'], max: 8_000_000 },
+  };
+  const GALLERY_MAX = 12;
+  const mediaItems = (media) => MEDIA_SLOTS.flatMap((slot) => (slot === 'gallery' ? media.gallery : [media[slot]])).filter(Boolean);
+
+  route('POST', '/api/media/:slot', async ({ req, params }) => {
+    const { slot } = params;
+    if (!MEDIA_SLOTS.includes(slot)) fail(404, 'រកមិនឃើញ');
+    const rules = MEDIA_RULES[slot === 'music' ? 'music' : 'image'];
+    const m = /^data:([\w/+.-]+);base64,([A-Za-z0-9+/=]+)$/.exec(String(readJson(req).dataUrl || ''));
+    if (!m || !rules.types.includes(m[1])) {
+      fail(400, slot === 'music' ? 'សូមជ្រើសឯកសារតន្ត្រី MP3 ឬ M4A' : 'សូមជ្រើសរូបភាព JPG PNG ឬ WebP');
+    }
+    const bytes = new Uint8Array(Buffer.from(m[2], 'base64'));
+    if (bytes.length > rules.max) fail(413, `ឯកសារធំពេក (យ៉ាងច្រើន ${rules.max / 1_000_000} MB)`);
+    const media = db().media;
+    if (slot === 'gallery' && media.gallery.length >= GALLERY_MAX) fail(400, `រូបភាពបានយ៉ាងច្រើន ${GALLERY_MAX} សន្លឹក`);
+    const item = { id: crypto.randomBytes(12).toString('hex'), type: m[1], size: bytes.length };
+    await store.putMedia(item.id, bytes);
+    if (slot === 'gallery') media.gallery.push(item);
+    else {
+      if (media[slot]) await store.deleteMedia(media[slot].id);
+      media[slot] = item;
+    }
+    store.save();
+    return json(200, media);
+  });
+
+  route('DELETE', '/api/media/:slot/:id', async ({ params }) => {
+    const media = db().media;
+    const { slot, id } = params;
+    if (slot === 'gallery') {
+      const i = media.gallery.findIndex((x) => x.id === id);
+      if (i === -1) fail(404, 'រកមិនឃើញ');
+      media.gallery.splice(i, 1);
+    } else if (MEDIA_SLOTS.includes(slot) && media[slot]?.id === id) {
+      media[slot] = null;
+    } else {
+      fail(404, 'រកមិនឃើញ');
+    }
+    await store.deleteMedia(id);
+    store.save();
+    return json(200, media);
+  });
+
+  // Public: the invitation shows these. Only files the couple uploaded are served.
+  route(
+    'GET',
+    '/media/:id',
+    async ({ params }) => {
+      const item = mediaItems(db().media).find((x) => x.id === params.id);
+      const bytes = item && (await store.getMedia(item.id));
+      if (!bytes) fail(404, 'រកមិនឃើញ');
+      return { status: 200, headers: { 'Content-Type': item.type, 'Cache-Control': 'public, max-age=31536000, immutable' }, body: bytes };
+    },
+    { auth: false },
+  );
+
   // ----- Messages to guests -----
 
   route('POST', '/api/broadcast', ({ req }) => {
@@ -532,6 +602,7 @@ export function createApp({ store, bot = null, password, secureCookies = false, 
     }
     restored.sessions = {};
     restored.authSessions = db().authSessions; // stay signed in
+    restored.media = db().media; // backups hold no photos or music: keep the ones here
     store.data = restored;
     addActivity(store.data, 'guest', `បានស្តារទិន្នន័យពីឯកសារបម្រុងទុក (ភ្ញៀវ ${restored.guests.length} នាក់)`);
     store.save();

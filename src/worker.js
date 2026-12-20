@@ -54,7 +54,7 @@ export default {
     if (invite) return invitePage(request, env, invite[1] || '');
     if (isRead && OLD_APP_PATH.test(pathname)) return Response.redirect(new URL('/i', request.url), 302);
     const isWebhook = pathname === WEBHOOK_PATH;
-    if (!isWebhook && !pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
+    if (!isWebhook && !pathname.startsWith('/api/') && !pathname.startsWith('/media/')) return env.ASSETS.fetch(request);
 
     // Reject bad requests here, before they reach the Durable Object.
     if (Number(request.headers.get('content-length') || 0) > MAX_BODY_BYTES) {

@@ -111,6 +111,8 @@ export function defaultSettings() {
     latitude: null,
     longitude: null,
     dressCode: '',
+    dressColors: [], // dress-code colour swatches, #rrggbb
+    lunarDate: '', // the Khmer lunar date line, as the couple writes it
     giftNote: '',
     contactInfo: '',
     extraInfo: '',
@@ -154,8 +156,12 @@ export function defaultData() {
     adminLinkCode: randomCode(8),
     sessions: {}, // RSVP conversations in progress, by Telegram chat id
     authSessions: {}, // dashboard logins: sha256(token) -> expiry time
+    media: emptyMedia(), // photos, gift QR codes and music: { id, type } each; the bytes are stored apart
   };
 }
+
+export const MEDIA_SLOTS = ['cover', 'gallery', 'giftKhr', 'giftUsd', 'music'];
+export const emptyMedia = () => ({ cover: null, gallery: [], giftKhr: null, giftUsd: null, music: null });
 
 /** Fill in anything missing from older saved data. */
 export function migrateData(saved) {
@@ -163,6 +169,9 @@ export function migrateData(saved) {
   for (const key of ['guests', 'tasks', 'budget', 'schedule', 'broadcasts', 'activity', 'admins']) {
     if (!Array.isArray(data[key])) data[key] = [];
   }
+  data.media = { ...emptyMedia(), ...(saved.media && typeof saved.media === 'object' ? saved.media : {}) };
+  if (!Array.isArray(data.media.gallery)) data.media.gallery = [];
+  if (!Array.isArray(data.settings.dressColors)) data.settings.dressColors = [];
   for (const key of ['sessions', 'authSessions']) {
     if (!data[key] || typeof data[key] !== 'object' || Array.isArray(data[key])) data[key] = {};
   }

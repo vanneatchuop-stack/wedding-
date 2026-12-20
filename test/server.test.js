@@ -146,3 +146,39 @@ test('signing out ends the session', async () => {
   assert.equal((await call('POST', '/api/logout', {})).status, 200);
   assert.equal((await call('GET', '/api/state')).status, 401);
 });
+
+test('photos, gift QR codes and music are uploaded, served on the invitation, and removed', async () => {
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  const dataUrl = (type, bytes) => `data:${type};base64,${bytes.toString('base64')}`;
+  const login = await call('POST', '/api/login', { password: 'correct horse' }, { auth: false });
+  cookie = login.headers.get('set-cookie').split(';')[0];
+  const cover = await call('POST', '/api/media/cover', { dataUrl: dataUrl('image/png', png) });
+  assert.equal(cover.status, 200);
+  const media = await cover.json();
+  assert.match(media.cover.id, /^[0-9a-f]{24}$/);
+  await call('POST', '/api/media/gallery', { dataUrl: dataUrl('image/png', png) });
+  await call('POST', '/api/media/giftKhr', { dataUrl: dataUrl('image/png', png) });
+  assert.equal((await call('POST', '/api/media/music', { dataUrl: dataUrl('image/png', png) })).status, 400, 'music must be audio');
+  assert.equal((await call('POST', '/api/media/cover', { dataUrl: 'data:text/html;base64,PGI+' })).status, 400);
+  assert.equal((await call('POST', '/api/media/unknown', { dataUrl: dataUrl('image/png', png) })).status, 404);
+  assert.equal((await call('POST', '/api/media/cover', { dataUrl: dataUrl('image/png', png) }, { auth: false })).status, 401);
+
+  await call('PUT', '/api/settings', { lunarDate: 'ថ្ងៃសៅរ៍ ១១កើត ខែផល្គុន', dressColors: ['#8B1E3F', '#c9a45c'] });
+  assert.equal((await call('PUT', '/api/settings', { dressColors: ['red'] })).status, 400);
+  const info = await (await fetch(`${base}/api/invite`)).json();
+  assert.equal(info.photos.cover, `/media/${media.cover.id}`);
+  assert.equal(info.photos.gallery.length, 1);
+  assert.match(info.gift.khr, /^\/media\//);
+  assert.equal(info.gift.usd, '');
+  assert.equal(info.lunarDate, 'ថ្ងៃសៅរ៍ ១១កើត ខែផល្គុន');
+  assert.deepEqual(info.dressColors, ['#8b1e3f', '#c9a45c']);
+
+  const served = await fetch(base + info.photos.cover);
+  assert.equal(served.status, 200);
+  assert.equal(served.headers.get('content-type'), 'image/png');
+  assert.deepEqual(Buffer.from(await served.arrayBuffer()), png);
+  assert.equal((await fetch(`${base}/media/0123456789abcdef01234567`)).status, 404);
+
+  assert.equal((await call('DELETE', `/api/media/cover/${media.cover.id}`)).status, 200);
+  assert.equal((await fetch(base + info.photos.cover)).status, 404, 'removed files are no longer served');
+});
