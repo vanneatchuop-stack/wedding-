@@ -109,7 +109,7 @@
 
   // ---------- Sections ----------
 
-  const section = (title, ...body) => h('section', { class: 'block' }, title && h('h2', { class: 'title moul', text: title }), title && ornament(), body);
+  const section = (title, ...body) => h('section', { class: 'block' }, title && h('h2', { class: 'title moul gold', text: title }), title && ornament(), body);
 
   function countdownBlock(info) {
     clearInterval(ticker);
@@ -215,6 +215,162 @@
       body.push(h('p', { class: 'pre small', text: info.contactInfo }));
     }
     return section('ការឆ្លើយតប', body);
+  }
+
+  // ---------- The stage: flower garlands, glowing bulbs, gold butterflies, drifting petals ----------
+
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  function svgEl(tag, attrs, ...kids) {
+    const el = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs || {})) el.setAttribute(k, String(v));
+    for (const kid of kids.flat()) if (kid) el.append(kid);
+    return el;
+  }
+  // A small seeded random, so the garlands look the same on every visit.
+  function seeded(seed) {
+    let x = seed;
+    return () => ((x = (x * 16807) % 2147483647) - 1) / 2147483646;
+  }
+
+  /** A rose seen from above: rings of petals around a darker heart. */
+  function rose(cx, cy, r, color, deep, rand) {
+    const g = svgEl('g', {});
+    for (const [ring, scale] of [[8, 1], [6, 0.72], [5, 0.45]]) {
+      for (let i = 0; i < ring; i += 1) {
+        const a = (i / ring) * 360 + rand() * 30;
+        g.append(svgEl('ellipse', { cx, cy: cy - r * scale * 0.5, rx: r * scale * 0.42, ry: r * scale * 0.55, fill: scale === 1 ? color : scale > 0.5 ? deep : color, opacity: 0.92, transform: `rotate(${a.toFixed(0)} ${cx} ${cy})` }));
+      }
+    }
+    g.append(svgEl('circle', { cx, cy, r: r * 0.16, fill: deep }));
+    return g;
+  }
+
+  function leaf(x, y, len, angle, color) {
+    return svgEl('ellipse', { cx: x, cy: y + len / 2, rx: len * 0.22, ry: len / 2, fill: color, transform: `rotate(${angle} ${x} ${y})`, opacity: 0.9 });
+  }
+
+  /** Strands of small hanging blossoms (like wisteria). */
+  function strand(x, y, length, color, rand) {
+    const g = svgEl('g', { class: rand() > 0.5 ? 'sway' : 'sway late' });
+    g.append(svgEl('path', { d: `M${x} ${y} q${(rand() - 0.5) * 10} ${length / 2} 0 ${length}`, stroke: '#5c6b3a', 'stroke-width': 1, fill: 'none', opacity: 0.7 }));
+    for (let i = 0; i < length / 9; i += 1) {
+      const t = i / (length / 9);
+      g.append(svgEl('circle', { cx: x + (rand() - 0.5) * 8 * (1 - t), cy: y + i * 9 + 4, r: 4.2 * (1 - t * 0.6), fill: color, opacity: 0.85 - t * 0.35 }));
+    }
+    return g;
+  }
+
+  function bulb(x, y, drop, rand) {
+    const id = `bulb${Math.round(rand() * 1e9)}`;
+    return svgEl(
+      'g',
+      { class: 'sway late' },
+      svgEl('defs', {}, svgEl('radialGradient', { id }, svgEl('stop', { offset: 0, 'stop-color': '#fffbe8' }), svgEl('stop', { offset: 0.45, 'stop-color': '#ffe3a3' }), svgEl('stop', { offset: 1, 'stop-color': '#ffcf7a', 'stop-opacity': 0 }))),
+      svgEl('line', { x1: x, y1: y, x2: x, y2: y + drop, stroke: 'rgba(255,230,180,0.5)', 'stroke-width': 0.8 }),
+      svgEl('circle', { class: 'glow', cx: x, cy: y + drop + 9, r: 22, fill: `url(#${id})` }),
+      svgEl('circle', { cx: x, cy: y + drop + 9, r: 8, fill: '#fff6dc', opacity: 0.95 }),
+    );
+  }
+
+  const PALETTE = [['#e85d75', '#a3243c'], ['#f3a1b1', '#c8566f'], ['#c81d3a', '#7d0b1f'], ['#f6d6dc', '#d68b9b'], ['#b8294a', '#6e0f24']];
+
+  /** A garland for the top-left corner (mirrored for the right). */
+  function garland(side, seed) {
+    const rand = seeded(seed);
+    const svg = svgEl('svg', { class: `garland ${side}`, viewBox: '0 0 260 330', 'aria-hidden': 'true' });
+    for (let i = 0; i < 9; i += 1) svg.append(strand(20 + rand() * 200, 30 + rand() * 40, 90 + rand() * 170, rand() > 0.5 ? '#c99bd6' : '#f0b4c4', rand));
+    for (let i = 0; i < 4; i += 1) svg.append(bulb(40 + i * 55 + rand() * 20, 20, 60 + rand() * 120, rand));
+    for (let i = 0; i < 14; i += 1) svg.append(leaf(rand() * 250, rand() * 80, 22 + rand() * 18, rand() * 360, rand() > 0.5 ? '#3f5a2c' : '#5d7a3a'));
+    for (let i = 0; i < 11; i += 1) {
+      const [c, d] = PALETTE[Math.floor(rand() * PALETTE.length)];
+      svg.append(rose(rand() * 200 + 24, rand() * 70 + 8 + (i % 3) * 18, 16 + rand() * 16, c, d, rand));
+    }
+    return svg;
+  }
+
+  /** Flowers and a candle glow in the bottom corners. */
+  function bloom(side, seed) {
+    const rand = seeded(seed);
+    const svg = svgEl('svg', { class: `bloom ${side}`, viewBox: '0 0 190 170', 'aria-hidden': 'true' });
+    const id = `candle${seed}`;
+    svg.append(
+      svgEl('defs', {}, svgEl('radialGradient', { id }, svgEl('stop', { offset: 0, 'stop-color': '#ffe9b0' }), svgEl('stop', { offset: 1, 'stop-color': '#ffcf7a', 'stop-opacity': 0 }))),
+      svgEl('rect', { x: 150, y: 70, width: 8, height: 70, rx: 2, fill: '#f6ead2', opacity: 0.85 }),
+      svgEl('circle', { class: 'glow', cx: 154, cy: 64, r: 18, fill: `url(#${id})` }),
+    );
+    for (let i = 0; i < 10; i += 1) svg.append(leaf(rand() * 170, 80 + rand() * 60, 24 + rand() * 16, rand() * 360, '#3f5a2c'));
+    for (let i = 0; i < 9; i += 1) {
+      const [c, d] = PALETTE[Math.floor(rand() * PALETTE.length)];
+      svg.append(rose(rand() * 150 + 10, 95 + rand() * 65, 15 + rand() * 15, c, d, rand));
+    }
+    return svg;
+  }
+
+  function butterfly(i) {
+    const rand = seeded(100 + i);
+    const gid = `wing${i}`;
+    const wing = (side) =>
+      svgEl('path', {
+        class: `wing ${side}`,
+        d: side === 'l' ? 'M15 16 C8 2 0 4 1 11 C2 16 8 17 15 16 Z M15 17 C9 19 4 25 8 28 C11 29 14 23 15 17 Z' : 'M15 16 C22 2 30 4 29 11 C28 16 22 17 15 16 Z M15 17 C21 19 26 25 22 28 C19 29 16 23 15 17 Z',
+        fill: `url(#${gid})`,
+        stroke: '#9c6b1e',
+        'stroke-width': 0.5,
+      });
+    const svg = svgEl(
+      'svg',
+      { viewBox: '0 0 30 30', 'aria-hidden': 'true' },
+      svgEl('defs', {}, svgEl('linearGradient', { id: gid, x1: 0, y1: 0, x2: 1, y2: 1 }, svgEl('stop', { offset: 0, 'stop-color': '#fff1bf' }), svgEl('stop', { offset: 0.6, 'stop-color': '#e2b65c' }), svgEl('stop', { offset: 1, 'stop-color': '#a87a2c' }))),
+      wing('l'),
+      wing('r'),
+      svgEl('rect', { x: 14.3, y: 12, width: 1.4, height: 10, rx: 0.7, fill: '#6b4512' }),
+    );
+    const el = h('div', { class: 'butterfly' }, svg);
+    const v = (n) => `${Math.round((rand() - 0.5) * n)}px`;
+    Object.assign(el.style, { left: `${10 + rand() * 75}%`, top: `${15 + rand() * 65}%`, animationDelay: `${-rand() * 10}s` });
+    for (const [k, val] of [['--drift', `${14 + rand() * 10}s`], ['--dx1', v(160)], ['--dy1', v(140)], ['--dx2', v(200)], ['--dy2', v(180)], ['--dx3', v(160)], ['--dy3', v(160)]]) el.style.setProperty(k, val);
+    return el;
+  }
+
+  function buildStage() {
+    const stage = h('div', { class: 'stage', 'aria-hidden': 'true' }, garland('left', 7), garland('right', 13), bloom('left', 21), bloom('right', 29));
+    for (let i = 0; i < 4; i += 1) stage.append(butterfly(i));
+    const rand = seeded(55);
+    for (let i = 0; i < 16; i += 1) {
+      const p = h('span', { class: `petal${i % 3 === 0 ? ' gold' : ''}` });
+      p.style.left = `${rand() * 100}%`;
+      for (const [k, val] of [['--fall', `${11 + rand() * 10}s`], ['--delay', `${-rand() * 20}s`], ['--sway', `${Math.round((rand() - 0.5) * 160)}px`]]) p.style.setProperty(k, val);
+      stage.append(p);
+    }
+    document.body.append(stage);
+  }
+
+  /** After opening: the couple's photos fall onto a pile, like polaroids; skippable. */
+  function photoIntro(photos, done) {
+    const list = photos.slice(0, 5);
+    if (!list.length || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return done();
+    const skip = h('button', { type: 'button', class: 'intro-skip', text: 'រំលង ›' });
+    const intro = h('div', { class: 'intro' }, skip);
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      intro.classList.add('done');
+      setTimeout(() => intro.remove(), 700);
+      done();
+    };
+    skip.addEventListener('click', finish);
+    document.body.append(intro);
+    list.forEach((src, i) => {
+      setTimeout(() => {
+        if (finished) return;
+        const card = h('figure', { class: 'polaroid' }, h('img', { src, alt: '' }));
+        const r = (i % 2 ? 1 : -1) * (3 + i * 2);
+        for (const [k, val] of [['--r', `${r}deg`], ['--r0', `${-r * 3}deg`], ['--x', `${(i % 2 ? 1 : -1) * i * 6}px`], ['--y', `${-i * 4}px`]]) card.style.setProperty(k, val);
+        intro.insertBefore(card, skip);
+      }, i * 900);
+    });
+    setTimeout(finish, list.length * 900 + 1400);
   }
 
   // ---------- Photos, dress colours, gift QR codes, music ----------
@@ -332,21 +488,20 @@
     document.title = info.coupleNames ? `សិរីមង្គលអាពាហ៍ពិពាហ៍ ${names.filter(Boolean).join(' ♥ ')}` : 'សិរីមង្គលអាពាហ៍ពិពាហ៍';
 
     namesInto($('#cover-names'), names);
-    if (info.photos?.cover) {
-      $('#cover').classList.add('has-photo');
-      $('#cover').style.backgroundImage = `linear-gradient(180deg, rgba(40, 8, 16, 0.25) 0%, rgba(40, 8, 16, 0.55) 55%, rgba(30, 6, 12, 0.85) 100%), url("${info.photos.cover}")`;
-    }
+    $('#cover-names').classList.add('gold');
+    $('#cover-title').classList.add('gold');
     setupMusic(info);
     $('#cover-date').textContent = formalDate(info.weddingDate);
     $('#cover-guest').textContent = guestName;
 
-    const heroNames = h('div', { class: 'hero-names moul' });
+    const heroNames = h('div', { class: 'hero-names moul gold' });
     namesInto(heroNames, names);
     const blocks = [
       section(
         null,
-        h('p', { class: 'hero-kicker moul', text: 'សិរីមង្គលអាពាហ៍ពិពាហ៍' }),
+        h('p', { class: 'hero-kicker moul gold', text: 'សិរីមង្គលអាពាហ៍ពិពាហ៍' }),
         ornament(),
+        info.photos?.cover && h('figure', { class: 'polaroid hero-photo' }, h('img', { src: info.photos.cover, alt: 'រូបគូស្នេហ៍' })),
         heroNames,
         info.weddingDate && h('p', { class: 'date-formal', text: formalDate(info.weddingDate) }),
         info.lunarDate && h('p', { class: 'muted small', text: info.lunarDate }),
@@ -364,28 +519,35 @@
       rsvpBlock(info),
       info.contactInfo && info.rsvpOpen && info.rsvpLink && section('ទំនាក់ទំនង', h('p', { class: 'pre', text: info.contactInfo })),
     ];
+    blocks[0].classList.add('hero');
+    lastPhotos = [info.photos?.cover, ...(info.photos?.gallery || [])].filter(Boolean);
     $('#invite').replaceChildren(
       h('article', { class: 'paper' }, blocks),
-      h('footer', { class: 'thanks' }, h('span', { class: 'moul', text: 'សូមអរគុណ' }), 'វត្តមាន និងពរជ័យរបស់អ្នក គឺជាកិត្តិយសដ៏ធំធេងសម្រាប់គ្រួសារយើងខ្ញុំ។'),
+      h('footer', { class: 'thanks' }, h('span', { class: 'moul gold', text: 'សូមអរគុណ' }), 'វត្តមាន និងពរជ័យរបស់អ្នក គឺជាកិត្តិយសដ៏ធំធេងសម្រាប់គ្រួសារយើងខ្ញុំ។'),
     );
   }
+
+  let lastPhotos = [];
 
   function openInvite() {
     const cover = $('#cover');
     const page = $('#invite');
     cover.classList.add('opened');
-    document.body.classList.remove('is-covered');
-    page.classList.add('reveal');
+    page.hidden = true;
     if (music) {
       music.btn.hidden = false;
       music.audio.play().catch(() => {}); // a tap just happened, so the browser allows sound
     }
-    const done = () => {
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    setTimeout(() => {
       cover.hidden = true;
-      page.focus({ preventScroll: true });
-    };
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) done();
-    else setTimeout(done, 900);
+      photoIntro(lastPhotos, () => {
+        document.body.classList.remove('is-covered');
+        page.hidden = false;
+        page.classList.add('reveal');
+        page.focus({ preventScroll: true });
+      });
+    }, reduced ? 0 : 900);
   }
 
   async function loadInvite() {
@@ -412,5 +574,6 @@
     openButton.addEventListener('click', openInvite, { once: true });
   }
 
+  buildStage();
   main();
 })();
