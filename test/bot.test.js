@@ -321,3 +321,13 @@ test('deploying removes the Mini App button that an earlier version put beside t
   await createBot({ api, store, logger: silent }).useWebhook('https://wedding.example/telegram/webhook', 'secret');
   assert.deepEqual(calls.find((c) => c.method === 'setChatMenuButton')?.params, { menu_button: { type: 'default' } });
 });
+
+test('a two-day program is shown day by day', async () => {
+  const { store, say, lastText } = setup({ weddingDate: '2027-02-27' });
+  store.data.schedule = [
+    { id: 'a', date: '', time: '07:00', title: 'ពិធីហែជំនូន', description: '' },
+    { id: 'b', date: '2027-02-26', time: '14:00', title: 'ពិធីក្រុងពាលី', description: '' },
+  ];
+  await say('/schedule');
+  assert.match(lastText(), /ថ្ងៃទី១៖ ថ្ងៃសុក្រ ទី២៦ ខែកុម្ភៈ ឆ្នាំ២០២៧[\s\S]*ពិធីក្រុងពាលី[\s\S]*ថ្ងៃទី២៖ ថ្ងៃសៅរ៍ ទី២៧ ខែកុម្ភៈ ឆ្នាំ២០២៧[\s\S]*ពិធីហែជំនូន/);
+});

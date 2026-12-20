@@ -201,13 +201,15 @@ export const locationSoon = 'ទីតាំងនឹងប្រកាសឆា
 export const location = (st) =>
   [`📍 <b>${esc(st.venueName || venueFallback)}</b>`, st.venueAddress ? esc(st.venueAddress) : ''].filter(Boolean).join('\n');
 
-export function schedule(items) {
-  if (!items.length) return 'កម្មវិធីនឹងចែករំលែកឆាប់ៗនេះ 🕐';
-  const rows = items.map(
-    (it) =>
-      `<b>${esc(formatTime(it.time) || '—')}</b>  ${esc(it.title)}${it.description ? `\n<i>${esc(it.description)}</i>` : ''}`,
-  );
-  return `🕐 <b>កម្មវិធីថ្ងៃមង្គល</b>\n\n${rows.join('\n\n')}`;
+export function schedule(days) {
+  if (!days.length) return 'កម្មវិធីនឹងចែករំលែកឆាប់ៗនេះ 🕐';
+  const row = (it) =>
+    `<b>${esc(formatTime(it.time) || '—')}</b>  ${esc(it.title)}${it.description ? `\n<i>${esc(it.description)}</i>` : ''}`;
+  const parts = days.map((day, i) => {
+    const heading = days.length > 1 ? `📅 <b>ថ្ងៃទី${km(i + 1)}៖ ${esc(formatDate(day.date) || '')}</b>\n\n` : '';
+    return heading + day.items.map(row).join('\n\n');
+  });
+  return `🕐 <b>កម្មវិធីថ្ងៃមង្គល</b>\n\n${parts.join('\n\n━━━━━━━━\n\n')}`;
 }
 
 export const contact = (st) =>

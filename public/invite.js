@@ -134,18 +134,36 @@
     return section('រាប់ថយក្រោយដល់ថ្ងៃមង្គល', list);
   }
 
+  /** The program by day: weddings often run over two days. An item without a date is on the wedding day. */
+  function programDays(info) {
+    const days = [];
+    const key = (it) => `${it.date || info.weddingDate || '9999'} ${it.time || '99:99'}`;
+    for (const it of [...(info.schedule || [])].sort((a, b) => key(a).localeCompare(key(b)))) {
+      const date = it.date || info.weddingDate || '';
+      let day = days.find((d) => d.date === date);
+      if (!day) days.push((day = { date, items: [] }));
+      day.items.push(it);
+    }
+    return days;
+  }
+
   function programBlock(info) {
-    if (!info.schedule?.length) return null;
-    return section(
-      'កម្មវិធីមង្គលការ',
-      info.weddingDate && h('p', { class: 'muted small', text: formalDate(info.weddingDate) }),
+    const days = programDays(info);
+    if (!days.length) return null;
+    const list = (items) =>
       h(
         'ul',
         { class: 'program' },
-        info.schedule.map((item) =>
+        items.map((item) =>
           h('li', null, h('time', { text: item.time ? shortTime(item.time) : '—' }), h('div', null, h('span', { text: item.title }), item.description && h('span', { class: 'desc', text: item.description }))),
         ),
-      ),
+      );
+    return section(
+      'កម្មវិធីមង្គលការ',
+      days.map((day, i) => [
+        h('p', { class: days.length > 1 ? 'program-day' : 'muted small' }, days.length > 1 ? `ថ្ងៃទី${km(i + 1)}៖ ` : '', day.date ? formalDate(day.date) : ''),
+        list(day.items),
+      ]),
     );
   }
 

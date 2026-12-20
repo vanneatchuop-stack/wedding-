@@ -104,12 +104,30 @@ export function inviteInfo(data, code, botUsername) {
     contactInfo: st.contactInfo,
     extraInfo: st.extraInfo,
     inviteText: st.inviteText,
-    schedule: data.schedule.map(({ time, title, description }) => ({ time, title, description })),
+    schedule: data.schedule.map(({ date, time, title, description }) => ({ date: date || '', time, title, description })),
     rsvpOpen: isRsvpOpen(st),
     rsvpDeadline: st.rsvpDeadline,
     rsvpLink: botUsername ? `https://t.me/${botUsername}${guest ? `?start=${guest.inviteCode}` : ''}` : '',
     guest: guest ? { name: guest.name, status: guest.status, partySize: guest.partySize } : null,
   };
+}
+
+/** The program in order: by day (an empty date is the wedding day), then by time. */
+export function sortProgram(items, weddingDate = '') {
+  const key = (it) => `${it.date || weddingDate || '9999-99-99'} ${it.time || '99:99'}`;
+  return items.sort((a, b) => key(a).localeCompare(key(b)));
+}
+
+/** The program as days: [{ date, items }], one day when nothing has its own date. */
+export function programDays(items, weddingDate = '') {
+  const days = [];
+  for (const it of sortProgram([...items], weddingDate)) {
+    const date = it.date || weddingDate || '';
+    let day = days.find((d) => d.date === date);
+    if (!day) days.push((day = { date, items: [] }));
+    day.items.push(it);
+  }
+  return days;
 }
 
 export function computeStats(data) {

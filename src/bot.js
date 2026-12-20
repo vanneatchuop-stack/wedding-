@@ -10,6 +10,7 @@ import {
   inviteInfo,
   isRsvpOpen,
   mapLink,
+  programDays,
 } from './model.js';
 import { clampInt, cleanText, daysUntil, khmerDigits, latinDigits, newId, randomCode, sleep, toList } from './util.js';
 import { startPolling } from './telegram.js';
@@ -719,7 +720,7 @@ export function createBot({ api, store, logger = console, envAdminIds = [], onQu
     return send(chatId, T.location(st), extra);
   }
 
-  const showSchedule = (chatId) => send(chatId, T.schedule(data().schedule));
+  const showSchedule = (chatId) => send(chatId, T.schedule(programDays(data().schedule, settings().weddingDate)));
   const showContact = (chatId) => send(chatId, T.contact(settings()));
   const showHelp = (chatId) => send(chatId, T.help(settings()), { reply_markup: mainKeyboard() });
 

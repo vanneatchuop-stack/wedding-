@@ -1477,8 +1477,9 @@ function openScheduleModal(item) {
     body: h(
       'div',
       { class: 'form-grid' },
+      field('ថ្ងៃ', input({ name: 'date', type: 'date', value: item?.date || '' }), { hint: 'ទុកទំនេរ សម្រាប់ថ្ងៃរៀបការ។ កម្មវិធីពីរថ្ងៃ៖ ដាក់ថ្ងៃនីមួយៗ។' }),
       field('ម៉ោង', input({ name: 'time', type: 'time', value: item?.time || '' })),
-      field('ចំណងជើង', input({ name: 'title', value: item?.title || '', required: true, maxlength: 120 })),
+      field('ចំណងជើង', input({ name: 'title', value: item?.title || '', required: true, maxlength: 120 }), { span: true }),
       field('ការពិពណ៌នា', input({ name: 'description', value: item?.description || '', maxlength: 300 }), { span: true }),
     ),
     footer: modalFooter(isNew ? 'បន្ថែម' : 'រក្សាទុក', !isNew && button('លុប', () => { closeModal(); removeItem('schedule', item.id, item.title); }, { variant: 'ghost', className: 'btn-danger', iconName: 'trash' })),
@@ -1493,6 +1494,19 @@ function openScheduleModal(item) {
   });
 }
 
+/** The program by day (an item without a date is on the wedding day), then by time. */
+function scheduleDays(d) {
+  const days = [];
+  const key = (it) => `${it.date || d.settings.weddingDate || '9999'} ${it.time || '99:99'}`;
+  for (const item of [...d.schedule].sort((a, b) => key(a).localeCompare(key(b)))) {
+    const date = item.date || d.settings.weddingDate || '';
+    let day = days.find((x) => x.date === date);
+    if (!day) days.push((day = { date, items: [] }));
+    day.items.push(item);
+  }
+  return days;
+}
+
 function pageSchedule(d) {
   return {
     actions: [button('បន្ថែម', () => openScheduleModal(), { variant: 'primary', iconName: 'plus' })],
@@ -1504,19 +1518,22 @@ function pageSchedule(d) {
         { class: 'card' },
         cardHead('កម្មវិធីថ្ងៃមង្គល', `ភ្ញៀវមើលឃើញក្នុងធៀបការ និងក្នុងបូត ត្រង់ 🕐 កម្មវិធី${d.settings.weddingDate ? ` · ${fmtDate(d.settings.weddingDate, 'long')}` : ''}`),
         d.schedule.length
-          ? h(
-              'ul',
-              { class: 'timeline' },
-              d.schedule.map((item) =>
-                h(
-                  'li',
-                  null,
-                  h('span', { class: 'time', text: fmtTime(item.time) || '—' }),
-                  h('div', null, h('div', { class: 'cell-title', text: item.title }), item.description && h('div', { class: 'cell-sub', text: item.description })),
-                  h('div', { class: 'row-actions' }, iconButton('edit', `កែប្រែ ${item.title}`, () => openScheduleModal(item)), iconButton('trash', `លុប ${item.title}`, () => removeItem('schedule', item.id, item.title))),
+          ? scheduleDays(d).map((day, i, days) => [
+              days.length > 1 && h('div', { class: 'form-section-title', text: `ថ្ងៃទី${i + 1} · ${day.date ? fmtDate(day.date, 'long') : 'មិនទាន់កំណត់ថ្ងៃ'}` }),
+              h(
+                'ul',
+                { class: 'timeline' },
+                day.items.map((item) =>
+                  h(
+                    'li',
+                    null,
+                    h('span', { class: 'time', text: fmtTime(item.time) || '—' }),
+                    h('div', null, h('div', { class: 'cell-title', text: item.title }), item.description && h('div', { class: 'cell-sub', text: item.description })),
+                    h('div', { class: 'row-actions' }, iconButton('edit', `កែប្រែ ${item.title}`, () => openScheduleModal(item)), iconButton('trash', `លុប ${item.title}`, () => removeItem('schedule', item.id, item.title))),
+                  ),
                 ),
               ),
-            )
+            ])
           : empty('មិនទាន់មានកម្មវិធី។'),
       ),
     ),

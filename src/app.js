@@ -14,6 +14,7 @@ import {
   createGuest,
   findGuest,
   inviteInfo,
+  sortProgram,
   inviteLink,
   uniqueInviteCode,
 } from './model.js';
@@ -237,6 +238,11 @@ function scheduleFields(b, isNew) {
     if (!out.title) fail(400, 'សូមដាក់ឈ្មោះកម្មវិធី');
   }
   if (isNew || 'description' in b) out.description = cleanText(b.description, 300);
+  if (isNew || 'date' in b) {
+    // Weddings often run over two days; an empty date means the wedding day itself.
+    if (b.date && !isDateString(b.date)) fail(400, 'សូមបញ្ចូលកាលបរិច្ឆេទឱ្យបានត្រឹមត្រូវ');
+    out.date = b.date || '';
+  }
   return out;
 }
 
@@ -549,7 +555,7 @@ export function createApp({ store, bot = null, password, secureCookies = false, 
 
   // ----- Planning lists: checklist, budget, day-of schedule -----
 
-  const sortSchedule = () => db().schedule.sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99'));
+  const sortSchedule = () => sortProgram(db().schedule, db().settings.weddingDate);
 
   function collection(name, sanitize, after = () => {}) {
     route('POST', `/api/${name}`, ({ req }) => {

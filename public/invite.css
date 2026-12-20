@@ -94,6 +94,8 @@ a { color: var(--maroon); }
 .countdown span { font-size: 13px; color: var(--muted); }
 
 .program { list-style: none; margin: 8px 0 0; padding: 0; text-align: left; }
+.program-day { display: inline-block; margin: 18px 0 2px !important; padding: 2px 16px; border-radius: 999px; background: var(--gold-pale); border: 1px solid var(--line); font-family: "Moul", "Khmer OS Muol Light", serif; font-size: 14px; line-height: 2.1; color: var(--maroon); }
+.program-day:first-of-type { margin-top: 4px !important; }
 .program li { display: grid; grid-template-columns: 7.6em minmax(0, 1fr); gap: 10px; padding: 9px 0; border-bottom: 1px solid rgba(184, 137, 59, 0.2); }
 .program li:last-child { border-bottom: 0; }
 .program time { font-weight: 600; color: var(--maroon); white-space: nowrap; }
