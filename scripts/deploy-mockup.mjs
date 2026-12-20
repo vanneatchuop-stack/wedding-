@@ -19,15 +19,12 @@ const FILES = [
   'mockup/preview.html',
   'mockup/index.html',
   'mockup/invite.html',
-  'mockup/miniapp.html',
   'mockup/demo.js',
   'public/app.js',
   'public/app.css',
   'public/qr.js',
   'public/invite.js',
   'public/invite.css',
-  'public/miniapp.js',
-  'public/miniapp.css',
   'public/favicon.svg',
   'public/fonts/fonts.css',
   'public/fonts/kantumruy-pro-khmer.woff2',
@@ -44,7 +41,7 @@ for (const file of FILES) {
   copyFileSync(path.join(root, file), path.join(out, file));
 }
 
-// The front page is the preview: the invitation and the Mini App in a phone, and the couple's dashboard.
+// The front page is the preview: the invitation in a phone, and the couple's dashboard.
 const preview = readFileSync(path.join(root, 'mockup/preview.html'), 'utf8');
 writeFileSync(path.join(out, 'index.html'), preview);
 

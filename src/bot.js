@@ -79,7 +79,6 @@ export function createBot({ api, store, logger = console, envAdminIds = [], onQu
   let tokenRejected = false;
   let poller = null;
   let stopped = false;
-  let appUrl = ''; // the Mini App's address; Telegram opens Mini Apps over https only (Cloudflare)
 
   const data = () => store.data;
   const settings = () => store.data.settings;
@@ -118,9 +117,6 @@ export function createBot({ api, store, logger = console, envAdminIds = [], onQu
     resize_keyboard: true,
     is_persistent: true,
   });
-  const appButton = () => (appUrl ? [{ text: T.BUTTONS.openApp, web_app: { url: appUrl } }] : null);
-  /** For the couple: the dashboard inside Telegram (when the Mini App is available). */
-  const dashboardMarkup = () => (appUrl ? { reply_markup: inline([[{ text: T.BUTTONS.dashboard, web_app: { url: `${appUrl}/dashboard` } }]]) } : {});
 
   function send(chatId, text, extra = {}) {
     return api.call('sendMessage', {
@@ -272,7 +268,7 @@ export function createBot({ api, store, logger = console, envAdminIds = [], onQu
       case 'admin':
         return linkAdmin(chatId, from, arg);
       case 'stats':
-        return isAdmin(chatId) ? send(chatId, T.stats(computeStats(data())), dashboardMarkup()) : send(chatId, T.notAdmin);
+        return isAdmin(chatId) ? send(chatId, T.stats(computeStats(data()))) : send(chatId, T.notAdmin);
       case 'myid':
         return send(chatId, T.myId(chatId));
       default:
@@ -314,10 +310,9 @@ export function createBot({ api, store, logger = console, envAdminIds = [], onQu
     if (!isRsvpOpen(settings())) return;
     if (!guest || guest.status === 'pending') {
       const hello = claimed ? `${T.invitedHello(guest.name)}\n\n` : '';
-      const rows = [[button(T.BUTTONS.rsvpNow, 'rsvp:start')], appButton()].filter(Boolean);
-      return send(chatId, hello + T.ctaPending, { reply_markup: inline(rows) });
+      return send(chatId, hello + T.ctaPending, { reply_markup: inline([[button(T.BUTTONS.rsvpNow, 'rsvp:start')]]) });
     }
-    return send(chatId, T.ctaResponded(guest.status), appUrl ? { reply_markup: inline([appButton()]) } : {});
+    return send(chatId, T.ctaResponded(guest.status));
   }
 
   // ---------- RSVP conversation ----------
@@ -647,7 +642,7 @@ export function createBot({ api, store, logger = console, envAdminIds = [], onQu
     await notifyAdmins(T.adminRsvp(guest, firstReply));
   }
 
-  /** Saves a finished reply, from the chat or the Mini App, and logs it. */
+  /** Saves a finished reply and logs it. */
   function recordRsvp(found, from, d) {
     const db = data();
     const now = new Date().toISOString();
@@ -759,151 +754,15 @@ export function createBot({ api, store, logger = console, envAdminIds = [], onQu
       db.admins.push({ chatId, name: fullName(from), username: from.username || '', linkedAt: new Date().toISOString() });
     }
     db.adminLinkCode = randomCode(8); // one-time code
-    addActivity(db, 'admin', `${fullName(from) || 'អ្នកប្រើម្នាក់'} បានភ្ជាប់ Telegram ជាម្ចាស់កម្មវិធី`);
+    addActivity(db, 'admin', `${fullName(from) || 'អ្នកប្រើម្នាក់'} នឹងទទួលការជូនដំណឹងតាម Telegram`);
     store.save();
-    return send(chatId, T.adminLinked(Boolean(appUrl)), dashboardMarkup());
+    return send(chatId, T.adminLinked);
   }
 
-  // ---------- Mini App: the invitation with a reply form, inside Telegram ----------
-
-  /** The Mini App is served at /app on the bot's public https address; there is none locally. */
-  function setOrigin(origin) {
-    appUrl = /^https:\/\/[^/]+$/.test(origin || '') ? `${origin}/app` : '';
-    info.appUrl = appUrl; // shown in the dashboard's settings
-  }
-
-  /** What the Mini App shows this Telegram user: their invitation, their reply so far, and the form's choices. */
-  function appView(user, notice = '') {
-    const db = data();
-    const st = settings();
-    const guest = findGuestByTelegram(db, user.id);
-    return {
-      ...inviteInfo(db, guest?.inviteCode || '', info.username),
-      app: {
-        notice,
-        needsCode: !guest && Boolean(st.inviteOnly),
-        askName: !guest, // names of invited guests are written by the couple
-        reply: {
-          name: guest?.name || fullName(user),
-          status: guest?.status || 'pending',
-          side: guest?.side || '',
-          partySize: guest?.partySize || 1,
-          companions: guest?.companions || [],
-          meals: guest?.meals || [],
-          dietary: guest?.dietary || '',
-          phone: guest?.phone || '',
-          message: guest?.message || '',
-        },
-        sides: [...st.sides, T.BUTTONS.both],
-        maxParty: clampInt(guest?.maxPartySize || st.maxPartySize, 1, 20, 1),
-        mealOptions: st.askMeal ? st.mealOptions : [],
-        askPhone: Boolean(st.askPhone),
-        summary: isAdmin(user.id) ? hostSummary(db) : null,
-      },
-    };
-  }
-
-  /** For the couple (linked with /admin): the reply count and the latest replies. */
-  function hostSummary(db) {
-    const s = computeStats(db);
-    const recent = db.guests
-      .filter((g) => g.status !== 'pending' && g.respondedAt)
-      .sort((a, b) => (a.respondedAt < b.respondedAt ? 1 : -1))
-      .slice(0, 5)
-      .map((g) => ({ name: g.name, status: g.status, partySize: g.partySize || 0 }));
-    return {
-      parties: s.parties,
-      attendingParties: s.attendingParties,
-      attendingPeople: s.attendingPeople,
-      declinedParties: s.declinedParties,
-      pendingParties: s.pendingParties,
-      recent,
-    };
-  }
-
-  /** The Mini App form, checked the way the chat checks each answer. Returns a draft, or { error }. */
-  function draftFromForm(form, guest, user) {
-    const st = settings();
-    const d = draftFrom(guest);
-    if (!guest) {
-      d.name = cleanText(form.name || fullName(user), 80);
-      if (Array.from(d.name).length < 2) return { error: T.APP.needName };
-    }
-    if (form.status !== 'attending' && form.status !== 'declined') return { error: T.APP.needStatus };
-    d.status = form.status;
-    if (d.status === 'attending') {
-      const maxParty = clampInt(guest?.maxPartySize || st.maxPartySize, 1, 20, 1);
-      d.partySize = clampInt(latinDigits(String(form.partySize ?? 1)), 1, maxParty, 1);
-      const side = cleanText(form.side, 40);
-      if (!d.side && [...st.sides, T.BUTTONS.both].includes(side)) d.side = side;
-      d.companions =
-        d.partySize > 1
-          ? toList(form.companions, { maxItems: d.partySize - 1, maxLength: 80, separator: /[,;\n]+|\s+&\s+/ })
-          : [];
-      if (st.askMeal && st.mealOptions.length) {
-        const meals = (Array.isArray(form.meals) ? form.meals : []).map((meal) => cleanText(meal, 40));
-        d.meals = meals.slice(0, d.partySize).filter((meal) => st.mealOptions.includes(meal));
-        if (d.meals.length < d.partySize) return { error: T.APP.needMeals };
-      }
-      d.dietary = cleanText(form.dietary, 300);
-      const phone = latinDigits(String(form.phone ?? '')).trim();
-      if (st.askPhone && phone) {
-        if (!PHONE_RE.test(phone)) return { error: T.APP.badPhone };
-        d.phone = cleanText(phone, 30);
-      }
-    }
-    d.message = cleanText(form.message, 1000, { multiline: true });
-    return d;
-  }
-
-  const webApp = {
-    /** Telegram's signed init data → { user, startParam }, or null when it is not genuine or too old. */
-    verify: (initData) => api.checkWebAppData?.(initData) || null,
-
-    /** The couple: accounts linked with /admin (or listed in ADMIN_TELEGRAM_IDS) may open the dashboard. */
-    isAdmin: (telegramId) => isAdmin(telegramId),
-
-    /** The Mini App opens. A code (typed, or a t.me/…?startapp=CODE link) connects the guest's invitation first. */
-    open(user, code = '') {
-      refreshProfile(user);
-      let notice = '';
-      if (String(code || '').trim()) {
-        const invited = findGuestByCode(data(), code);
-        const current = findGuestByTelegram(data(), user.id);
-        if (!invited) notice = T.APP.badCode;
-        else if (invited.telegramId && String(invited.telegramId) !== String(user.id)) notice = T.APP.inviteUsed;
-        else if (current?.id !== invited.id) claimInvite(invited, current, user);
-      }
-      return appView(user, notice);
-    },
-
-    /** A reply sent from the Mini App: saved like a chat reply, confirmed in the chat, and sent to the couple. */
-    async rsvp(user, form) {
-      const st = settings();
-      if (!isRsvpOpen(st)) return { error: T.APP.closed };
-      const guest = findGuestByTelegram(data(), user.id);
-      if (!guest && st.inviteOnly) return { error: T.APP.needCode };
-      const draft = draftFromForm(form || {}, guest, user);
-      if (draft.error) return draft;
-      sessions.delete(user.id); // a reply half-done in the chat is replaced by this one
-      const saved = recordRsvp(guest, user, draft);
-      await quiet(send(user.id, T.thanks(saved.guest, st), { reply_markup: mainKeyboard() }));
-      await notifyAdmins(T.adminRsvp(saved.guest, saved.firstReply));
-      return appView(user);
-    },
-  };
-
-  /** The button beside the message box opens the Mini App when there is one, else Telegram's usual menu. */
-  async function setupMenuButton() {
+  /** An earlier version opened a Mini App from the button beside the message box: put back Telegram's usual menu. */
+  async function resetMenuButton() {
     const current = await quiet(api.call('getChatMenuButton'));
-    if (!current) return;
-    if (appUrl) {
-      if (current.type === 'web_app' && current.web_app?.url === appUrl && current.text === T.MENU_APP) return;
-      await quiet(
-        api.call('setChatMenuButton', { menu_button: { type: 'web_app', text: T.MENU_APP, web_app: { url: appUrl } } }),
-      );
-    } else if (current.type === 'web_app' && /\/app$/.test(current.web_app?.url || '')) {
-      // Running locally: this copy cannot serve the Mini App, so put back the usual menu.
+    if (current?.type === 'web_app' && /\/app$/.test(current.web_app?.url || '')) {
       await quiet(api.call('setChatMenuButton', { menu_button: { type: 'default' } }));
     }
   }
@@ -1038,7 +897,6 @@ export function createBot({ api, store, logger = console, envAdminIds = [], onQu
 
   /** Cloudflare mode: ask Telegram to deliver updates to this URL (one at a time, in order). */
   async function useWebhook(url, secretToken) {
-    setOrigin(new URL(url).origin);
     const current = await api.call('getWebhookInfo');
     if (current.url !== url) {
       await api.call('setWebhook', {
@@ -1050,7 +908,7 @@ export function createBot({ api, store, logger = console, envAdminIds = [], onQu
       logger.log(`[bot] Webhook ${url}`);
     }
     await setupProfile();
-    await setupMenuButton();
+    await resetMenuButton();
   }
 
   /** Once per start-up, so a reworded menu (texts.js) reaches Telegram after every update. */
@@ -1085,7 +943,7 @@ export function createBot({ api, store, logger = console, envAdminIds = [], onQu
     } catch (err) {
       logger.warn(`[bot] ${err.message}`);
     }
-    await setupMenuButton();
+    await resetMenuButton();
     poller = startPolling(api, handleUpdate, {
       logger,
       onFatal: (err) =>
@@ -1110,7 +968,6 @@ export function createBot({ api, store, logger = console, envAdminIds = [], onQu
     info,
     connect,
     useWebhook,
-    setOrigin,
     start,
     stop,
     handleUpdate,
@@ -1118,6 +975,5 @@ export function createBot({ api, store, logger = console, envAdminIds = [], onQu
     sendQueued,
     sendDirect,
     sessions,
-    webApp,
   };
 }

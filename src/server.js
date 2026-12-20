@@ -2,7 +2,7 @@
 import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { createApp, MAX_BODY_BYTES, MINIAPP_HEADERS, SECURITY_HEADERS } from './app.js';
+import { createApp, MAX_BODY_BYTES, SECURITY_HEADERS } from './app.js';
 import { INVITE_PATH, renderInvitePage } from './invite-page.js';
 import { inviteInfo } from './model.js';
 
@@ -18,8 +18,6 @@ const STATIC_FILES = {
   '/qr.js': ['qr.js', JS],
   '/invite.js': ['invite.js', JS],
   '/invite.css': ['invite.css', CSS],
-  '/miniapp.js': ['miniapp.js', JS],
-  '/miniapp.css': ['miniapp.css', CSS],
   '/favicon.svg': ['favicon.svg', 'image/svg+xml'],
   '/fonts/fonts.css': ['fonts/fonts.css', CSS],
   '/fonts/kantumruy-pro-khmer.woff2': ['fonts/kantumruy-pro-khmer.woff2', 'font/woff2'],
@@ -53,12 +51,10 @@ export function createServer({ store, bot = null, password, publicDir, secureCoo
       res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': type, 'Cache-Control': 'no-cache' });
       return res.end(body);
     }
-    const miniApp = isRead && /^\/app(\/dashboard)?\/?$/.exec(url.pathname);
-    if (miniApp) {
-      // The Telegram Mini App and the dashboard inside it. (Telegram opens Mini Apps over https only.)
-      const body = await fs.readFile(path.join(publicDir, miniApp[1] ? 'index.html' : 'miniapp.html'));
-      res.writeHead(200, { ...MINIAPP_HEADERS, 'Content-Type': HTML, 'Cache-Control': 'no-cache' });
-      return res.end(body);
+    if (isRead && /^\/app(\/.*)?$/.test(url.pathname)) {
+      // An earlier Telegram Mini App lived here: send old links to the web invitation.
+      res.writeHead(302, { Location: '/i' });
+      return res.end();
     }
     const invite = isRead && INVITE_PATH.exec(url.pathname);
     if (invite) {

@@ -133,7 +133,7 @@
       ['broadcast', 'បានផ្ញើសារដល់ 5 នៃ 5 ការអញ្ជើញ', 2 * DAY],
       ['rsvp', 'លោក អ៊ឹង សុផល បានឆ្លើយតប៖ មកចូលរួម (4 នាក់)', 3 * DAY],
       ['guest', 'បានបន្ថែមភ្ញៀវ 6 នាក់ ទៅក្នុងបញ្ជី', 6 * DAY],
-      ['admin', 'ដារ៉ា បានភ្ជាប់ Telegram ជាម្ចាស់កម្មវិធី', 10 * DAY],
+      ['admin', 'ដារ៉ា នឹងទទួលការជូនដំណឹងតាម Telegram', 10 * DAY],
     ].map(([type, text, msAgo]) => ({ id: id(), type, text, at: ago(msAgo) })),
     admins: [{ chatId: 1001, name: 'ដារ៉ា', username: 'dara_example', linkedAt: ago(10 * DAY) }],
     adminLinkCode: code(),
@@ -198,7 +198,7 @@
     };
   }
 
-  const BOT = { status: 'online', username: 'your_wedding_bot', name: 'បូតមង្គលការ', error: null, appUrl: new URL('miniapp.html', window.location.href).href };
+  const BOT = { status: 'online', username: 'your_wedding_bot', name: 'បូតមង្គលការ', error: null };
   const state = () => ({ ...db, timeframes: TIMEFRAMES, audiences: AUDIENCES, stats: stats(), bot: BOT });
 
   /** What GET /api/invite[/CODE] returns (src/model.js inviteInfo). */
@@ -265,80 +265,6 @@
     return out;
   }
 
-  // ---------- The Telegram Mini App (src/bot.js webApp) ----------
-  // There is no Telegram sign-in here: ?c=CODE picks the guest, ?c=HOST shows the couple's summary,
-  // and no code is a new guest who types their own name.
-  let appGuest = null;
-  let appHost = false;
-
-  function appView() {
-    const st = db.settings;
-    const g = appGuest;
-    const s = stats();
-    const recent = db.guests
-      .filter((x) => x.status !== 'pending' && x.respondedAt)
-      .sort((a, b) => (a.respondedAt < b.respondedAt ? 1 : -1))
-      .slice(0, 5)
-      .map((x) => ({ name: x.name, status: x.status, partySize: x.partySize || 0 }));
-    return {
-      ...inviteInfo(g ? g.inviteCode : ''),
-      app: {
-        notice: '',
-        needsCode: false,
-        askName: !g,
-        reply: {
-          name: g?.name || '',
-          status: g?.status || 'pending',
-          side: g?.side || '',
-          partySize: g?.partySize || 1,
-          companions: g?.companions || [],
-          meals: g?.meals || [],
-          dietary: g?.dietary || '',
-          phone: g?.phone || '',
-          message: g?.message || '',
-        },
-        sides: [...st.sides, 'ទាំងពីរខាង'],
-        maxParty: Math.min(20, Math.max(1, g?.maxPartySize || st.maxPartySize || 1)),
-        mealOptions: st.askMeal ? st.mealOptions : [],
-        askPhone: Boolean(st.askPhone),
-        summary: appHost
-          ? { parties: s.parties, attendingParties: s.attendingParties, attendingPeople: s.attendingPeople, declinedParties: s.declinedParties, pendingParties: s.pendingParties, recent }
-          : null,
-      },
-    };
-  }
-
-  function appReply(b) {
-    if (b.status !== 'attending' && b.status !== 'declined') return { error: 'សូមជ្រើសរើសថា អ្នកអាចមក ឬមិនអាចមក។' };
-    const attending = b.status === 'attending';
-    const size = attending ? Math.min(20, Math.max(1, Number(b.partySize) || 1)) : 0;
-    const meals = (b.meals || []).filter(Boolean);
-    if (attending && db.settings.askMeal && meals.length < size) return { error: 'សូមជ្រើសរើសម្ហូបសម្រាប់មនុស្សម្នាក់ៗ។' };
-    let g = appGuest;
-    if (!g) {
-      const name = String(b.name || '').trim();
-      if (Array.from(name).length < 2) return { error: 'សូមបញ្ចូលឈ្មោះពេញរបស់អ្នក។' };
-      g = guest(name, { source: 'bot', telegramId: chatId(), createdAt: new Date().toISOString() });
-      db.guests.push(g);
-      appGuest = g;
-    }
-    const first = g.status === 'pending';
-    Object.assign(g, {
-      status: b.status,
-      partySize: size,
-      companions: attending && size > 1 ? list(b.companions, /[,;\n]+/).slice(0, size - 1) : [],
-      meals: attending && db.settings.askMeal ? meals.slice(0, size) : [],
-      dietary: attending ? String(b.dietary || '').trim() : '',
-      side: g.side || (attending ? String(b.side || '') : ''),
-      phone: String(b.phone || '').trim() || g.phone,
-      message: String(b.message || '').trim(),
-      respondedAt: g.respondedAt || new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    });
-    log('rsvp', `${g.name} ${first ? 'បានឆ្លើយតប' : 'បានកែប្រែការឆ្លើយតប'}៖ ${attending ? `មកចូលរួម (${g.partySize} នាក់)` : 'មិនអាចមក'}`);
-    return appView();
-  }
-
   const defaults = { tasks: { done: false, due: '', notes: '' }, budget: { estimated: 0, actual: 0, paid: 0, notes: '', vendor: '', item: '' }, schedule: { description: '' } };
 
   window.fetch = async (input, options = {}) => {
@@ -351,16 +277,6 @@
     let m;
 
     if ((m = path.match(/^\/api\/invite(?:\/([^/]+))?$/))) return reply(inviteInfo(m[1] && decodeURIComponent(m[1])));
-    if (path === '/api/app') {
-      const wanted = String(body.code || '').toUpperCase();
-      appHost = wanted === 'HOST';
-      appGuest = db.guests.find((x) => x.inviteCode === wanted) || null;
-      return reply(appView());
-    }
-    if (path === '/api/app/rsvp') {
-      const result = appReply(body);
-      return reply(result, result.error ? 400 : 200);
-    }
     if (path === '/api/session') return reply({ authenticated: true });
     if (path === '/api/login' || path === '/api/logout') return reply({ ok: true });
     if (path === '/api/state') return reply(state());

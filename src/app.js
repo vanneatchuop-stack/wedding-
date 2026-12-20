@@ -32,7 +32,6 @@ import {
 } from './util.js';
 
 const SESSION_MS = 7 * 24 * 3600 * 1000;
-const APP_SESSION_MS = 12 * 3600 * 1000; // the dashboard opened inside Telegram (Mini App)
 const COOKIE = 'wsid';
 export const MAX_BODY_BYTES = 5_000_000;
 
@@ -43,15 +42,6 @@ export const SECURITY_HEADERS = {
   'Content-Security-Policy':
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; " +
     "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
-};
-
-/** The Mini App page (/app) runs inside Telegram, and Telegram Web shows it in a frame. */
-export const MINIAPP_HEADERS = {
-  ...Object.fromEntries(Object.entries(SECURITY_HEADERS).filter(([name]) => name !== 'X-Frame-Options')),
-  'Content-Security-Policy': SECURITY_HEADERS['Content-Security-Policy'].replace(
-    "frame-ancestors 'none'",
-    'frame-ancestors https://web.telegram.org',
-  ),
 };
 
 export class HttpError extends Error {
@@ -269,35 +259,15 @@ export function createApp({ store, bot = null, password, secureCookies = false, 
   // ----- Auth: random session tokens; only their hashes are stored -----
 
   const tokenKey = (token) => sha256(token).toString('hex');
-  // Browsers send the session as a cookie. Inside Telegram the dashboard sends it as a header instead,
-  // because Telegram Web shows Mini Apps in a frame, where cookies are blocked.
-  const sessionToken = (req) =>
-    /^Bearer ([0-9a-f]{64})$/.exec(req.headers.authorization || '')?.[1] || parseCookies(req.headers.cookie)[COOKIE] || '';
-
-  /** A session is an expiry time, or { expires, telegramId } when it was opened from Telegram. */
-  const sessionExpiry = (entry) => (typeof entry === 'number' ? entry : entry?.expires || 0);
-  function sessionValid(entry, now = Date.now()) {
-    if (sessionExpiry(entry) < now) return false;
-    // A Telegram session ends as soon as the couple removes that account in Settings.
-    return entry?.telegramId == null || Boolean(bot?.webApp?.isAdmin(entry.telegramId));
-  }
-
-  function newSession(entry) {
-    const sessions = db().authSessions;
-    for (const [key, old] of Object.entries(sessions)) if (!sessionValid(old)) delete sessions[key];
-    const token = crypto.randomBytes(32).toString('hex');
-    sessions[tokenKey(token)] = entry;
-    store.save();
-    return token;
-  }
+  const sessionToken = (req) => parseCookies(req.headers.cookie)[COOKIE] || '';
 
   function isAuthed(req) {
     const token = sessionToken(req);
     if (!token) return false;
     const key = tokenKey(token);
-    const entry = db().authSessions[key];
-    if (!entry) return false;
-    if (!sessionValid(entry)) {
+    const expires = db().authSessions[key];
+    if (!expires) return false;
+    if (expires < Date.now()) {
       delete db().authSessions[key];
       store.save();
       return false;
@@ -327,9 +297,12 @@ export function createApp({ store, bot = null, password, secureCookies = false, 
         fail(401, 'ពាក្យសម្ងាត់មិនត្រឹមត្រូវ');
       }
       loginAttempts.delete(req.ip);
-      const token = newSession(now + SESSION_MS);
-      // Inside Telegram the page keeps the session itself (see sessionToken), so it asks for it.
-      return json(200, body.token === true ? { ok: true, token } : { ok: true }, { 'Set-Cookie': cookie(req, token, SESSION_MS / 1000) });
+      const sessions = db().authSessions;
+      for (const [key, expires] of Object.entries(sessions)) if (expires < now) delete sessions[key];
+      const token = crypto.randomBytes(32).toString('hex');
+      sessions[tokenKey(token)] = now + SESSION_MS;
+      store.save();
+      return json(200, { ok: true }, { 'Set-Cookie': cookie(req, token, SESSION_MS / 1000) });
     },
     { auth: false },
   );
@@ -498,53 +471,6 @@ export function createApp({ store, bot = null, password, secureCookies = false, 
   route('GET', '/api/invite/:code', ({ params }) => json(200, inviteInfo(db(), params.code, bot?.info.username)), {
     auth: false,
   });
-
-  // ----- Telegram Mini App: guests are signed in by Telegram (signed init data), not by a password -----
-
-  function webAppUser(body) {
-    if (!bot?.webApp) fail(503, 'បូត Telegram មិនទាន់ដំណើរការ');
-    const auth = bot.webApp.verify(body.initData);
-    if (!auth) fail(401, 'សូមបិទ ហើយបើកធៀបការម្តងទៀតពីក្នុង Telegram។');
-    return auth;
-  }
-
-  route(
-    'POST',
-    '/api/app',
-    ({ req }) => {
-      const body = readJson(req);
-      const { user, startParam } = webAppUser(body);
-      return json(200, bot.webApp.open(user, cleanText(body.code, 32) || startParam));
-    },
-    { auth: false },
-  );
-
-  // The couple's dashboard inside the Mini App: Telegram accounts linked with /admin sign in without a password.
-  route(
-    'POST',
-    '/api/app/session',
-    ({ req }) => {
-      const { user } = webAppUser(readJson(req));
-      if (!bot.webApp.isAdmin(user.id)) {
-        fail(403, 'គណនី Telegram នេះ មិនទាន់ភ្ជាប់ជាម្ចាស់កម្មវិធីទេ។ សូមផ្ញើ /admin លេខកូដ ទៅបូត (លេខកូដនៅ ការកំណត់ → ការជូនដំណឹង) ឬចូលដោយពាក្យសម្ងាត់។');
-      }
-      return json(200, { token: newSession({ expires: Date.now() + APP_SESSION_MS, telegramId: user.id }) });
-    },
-    { auth: false },
-  );
-
-  route(
-    'POST',
-    '/api/app/rsvp',
-    async ({ req }) => {
-      const body = readJson(req);
-      const { user } = webAppUser(body);
-      const result = await bot.webApp.rsvp(user, body);
-      if (result.error) fail(400, result.error);
-      return json(200, result);
-    },
-    { auth: false },
-  );
 
   // ----- Messages to guests -----
 

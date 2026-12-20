@@ -1,9 +1,7 @@
 'use strict';
 
 /* ធៀបការ: the guest's web invitation, built from /api/invite (everyone) or /api/invite/CODE (one guest).
-   Text written by the couple or the guest only ever reaches the page through textContent.
-   The Telegram Mini App (miniapp.js) reuses it through window.WEDDING_INVITE: load() fetches the
-   invitation, rsvpBlock() draws the reply section, before() adds a section above the invitation. */
+   Text written by the couple or the guest only ever reaches the page through textContent. */
 (() => {
   const KM_MONTHS = ['មករា', 'កុម្ភៈ', 'មីនា', 'មេសា', 'ឧសភា', 'មិថុនា', 'កក្កដា', 'សីហា', 'កញ្ញា', 'តុលា', 'វិច្ឆិកា', 'ធ្នូ'];
   const KM_DAYS = ['អាទិត្យ', 'ច័ន្ទ', 'អង្គារ', 'ពុធ', 'ព្រហស្បតិ៍', 'សុក្រ', 'សៅរ៍'];
@@ -13,7 +11,6 @@
     'ដើម្បីប្រសិទ្ធិពរជ័យ សិរីសួស្តី និងសុភមង្គល ដល់យើងខ្ញុំទាំងពីរ។';
   const km = (value) => String(value).replace(/\d/g, (d) => '០១២៣៤៥៦៧៨៩'[d]);
   const $ = (selector) => document.querySelector(selector);
-  const custom = window.WEDDING_INVITE || {};
   let ticker = 0;
 
   function h(tag, props, ...kids) {
@@ -115,7 +112,7 @@
   const section = (title, ...body) => h('section', { class: 'block' }, title && h('h2', { class: 'title moul', text: title }), title && ornament(), body);
 
   function countdownBlock(info) {
-    clearInterval(ticker); // the page can be drawn again (Mini App, after a reply)
+    clearInterval(ticker);
     const target = weddingMoment(info);
     if (!Number.isFinite(target)) return null;
     if (target <= Date.now()) {
@@ -168,7 +165,7 @@
     );
   }
 
-  function defaultRsvpBlock(info) {
+  function rsvpBlock(info) {
     const g = info.guest;
     const replied = g && g.status !== 'pending';
     const body = [];
@@ -230,11 +227,10 @@
       info.dressCode && section('សម្លៀកបំពាក់', h('p', { class: 'pre', text: info.dressCode })),
       info.giftNote && section('ចំណងដៃ', h('p', { class: 'pre', text: info.giftNote })),
       info.extraInfo && section('ព័ត៌មានបន្ថែម', h('p', { class: 'pre', text: info.extraInfo })),
-      custom.rsvpBlock ? custom.rsvpBlock(info, kit) : defaultRsvpBlock(info),
+      rsvpBlock(info),
       info.contactInfo && info.rsvpOpen && info.rsvpLink && section('ទំនាក់ទំនង', h('p', { class: 'pre', text: info.contactInfo })),
     ];
     $('#invite').replaceChildren(
-      ...[custom.before?.(info, kit)].filter(Boolean),
       h('article', { class: 'paper' }, blocks),
       h('footer', { class: 'thanks' }, h('span', { class: 'moul', text: 'សូមអរគុណ' }), 'វត្តមាន និងពរជ័យរបស់អ្នក គឺជាកិត្តិយសដ៏ធំធេងសម្រាប់គ្រួសារយើងខ្ញុំ។'),
     );
@@ -261,14 +257,11 @@
     return res.json();
   }
 
-  // What a custom reply section (the Mini App) may use.
-  const kit = { h, section, km, formalDate, render, defaultRsvpBlock };
-
   async function main() {
     const status = $('#cover-status');
     const openButton = $('#open-btn');
     try {
-      render(await (custom.load ? custom.load() : loadInvite()));
+      render(await loadInvite());
     } catch (err) {
       status.textContent = err?.userMessage || 'មិនអាចបើកធៀបការបានទេ។ សូមពិនិត្យអ៊ីនធឺណិត ហើយព្យាយាមម្តងទៀត។';
       openButton.textContent = 'ព្យាយាមម្តងទៀត';
