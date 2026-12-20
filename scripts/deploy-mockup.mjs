@@ -3,7 +3,7 @@
  * the real wedding site. It runs on sample data only: no bot, no database, no secrets.
  *   1. copies the mockup and the files it uses into dist/mockup
  *   2. uploads them with wrangler (wrangler.mockup.toml)
- * Run it with:  npm run deploy:mockup
+ * Run it with:  npm run deploy:mockup   (or add --build-only to just build dist/mockup)
  */
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -76,6 +76,12 @@ writeFileSync(
     '',
   ].join('\n'),
 );
+
+// --build-only: just make dist/mockup (e.g. to drop it on Netlify, which reads the same _headers file).
+if (process.argv.includes('--build-only')) {
+  console.log(`\n✅ គំរូត្រៀមរួចនៅ ${out}\n   ដាក់ folder នេះលើ Netlify ឬ host ផ្សេង ដែលស្គាល់ឯកសារ _headers។\n`);
+  process.exit(0);
+}
 
 console.log('\nកំពុងបង្ហោះគំរូ…\n');
 const result = spawnSync('npx', ['wrangler', 'deploy', '--config', 'wrangler.mockup.toml'], {
