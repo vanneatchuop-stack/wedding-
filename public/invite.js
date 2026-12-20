@@ -305,35 +305,8 @@
     return svg;
   }
 
-  function butterfly(i) {
-    const rand = seeded(100 + i);
-    const gid = `wing${i}`;
-    const wing = (side) =>
-      svgEl('path', {
-        class: `wing ${side}`,
-        d: side === 'l' ? 'M15 16 C8 2 0 4 1 11 C2 16 8 17 15 16 Z M15 17 C9 19 4 25 8 28 C11 29 14 23 15 17 Z' : 'M15 16 C22 2 30 4 29 11 C28 16 22 17 15 16 Z M15 17 C21 19 26 25 22 28 C19 29 16 23 15 17 Z',
-        fill: `url(#${gid})`,
-        stroke: '#9c6b1e',
-        'stroke-width': 0.5,
-      });
-    const svg = svgEl(
-      'svg',
-      { viewBox: '0 0 30 30', 'aria-hidden': 'true' },
-      svgEl('defs', {}, svgEl('linearGradient', { id: gid, x1: 0, y1: 0, x2: 1, y2: 1 }, svgEl('stop', { offset: 0, 'stop-color': '#fff1bf' }), svgEl('stop', { offset: 0.6, 'stop-color': '#e2b65c' }), svgEl('stop', { offset: 1, 'stop-color': '#a87a2c' }))),
-      wing('l'),
-      wing('r'),
-      svgEl('rect', { x: 14.3, y: 12, width: 1.4, height: 10, rx: 0.7, fill: '#6b4512' }),
-    );
-    const el = h('div', { class: 'butterfly' }, svg);
-    const v = (n) => `${Math.round((rand() - 0.5) * n)}px`;
-    Object.assign(el.style, { left: `${10 + rand() * 75}%`, top: `${15 + rand() * 65}%`, animationDelay: `${-rand() * 10}s` });
-    for (const [k, val] of [['--drift', `${14 + rand() * 10}s`], ['--dx1', v(160)], ['--dy1', v(140)], ['--dx2', v(200)], ['--dy2', v(180)], ['--dx3', v(160)], ['--dy3', v(160)]]) el.style.setProperty(k, val);
-    return el;
-  }
-
   function buildStage() {
     const stage = h('div', { class: 'stage', 'aria-hidden': 'true' }, garland('left', 7), garland('right', 13), bloom('left', 21), bloom('right', 29));
-    for (let i = 0; i < 4; i += 1) stage.append(butterfly(i));
     const rand = seeded(55);
     for (let i = 0; i < 16; i += 1) {
       const p = h('span', { class: `petal${i % 3 === 0 ? ' gold' : ''}` });
