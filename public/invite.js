@@ -210,7 +210,6 @@
           h('a', { class: `btn ${replied ? 'btn-outline' : 'btn-maroon'}`, href: info.rsvpLink, target: '_blank', rel: 'noopener', text: replied ? '✏️ កែប្រែការឆ្លើយតប' : '💌 ឆ្លើយតបតាម Telegram' }),
         ),
       );
-      body.push(h('p', { class: 'muted small', text: 'ប៊ូតុងនេះបើក Telegram ហើយបូតនឹងសួរសំណួរខ្លីៗ ប្រហែលមួយនាទី។' }));
     } else if (info.contactInfo) {
       body.push(h('p', { class: 'pre small', text: info.contactInfo }));
     }
@@ -515,7 +514,6 @@
       locationBlock(info),
       dressBlock(info),
       giftBlock(info),
-      info.extraInfo && section('ព័ត៌មានបន្ថែម', h('p', { class: 'pre', text: info.extraInfo })),
       rsvpBlock(info),
       info.contactInfo && info.rsvpOpen && info.rsvpLink && section('ទំនាក់ទំនង', h('p', { class: 'pre', text: info.contactInfo })),
     ];
